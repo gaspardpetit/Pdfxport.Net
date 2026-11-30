@@ -1298,6 +1298,13 @@ namespace MigraDoc.Rendering
                 ? XUnitPt.FromPoint(height) : originalHeight;
         }
 
+        double GetInlineImageBaselineShift()
+        {
+            var shift = _currentLeaf?.Current is Image image
+                ? _documentRenderer.InlineImageBaselineShift?.Invoke(image) : null;
+            return shift is double value && IsFinite(value) ? value : 0;
+        }
+
         void RenderImage(Image image)
         {
             var renderInfo = CurrentImageRenderInfo;
@@ -1999,7 +2006,7 @@ namespace MigraDoc.Rendering
                     position -= verticalInfo.Descent.Point - verticalInfo.UnshiftedDescent;
 
                 return position - font.BaselineShift.ToXUnitPt() -
-                    XUnitPt.FromPoint(GetScriptBaselineShift(font, xFont));
+                    XUnitPt.FromPoint(GetScriptBaselineShift(font, xFont) + GetInlineImageBaselineShift());
             }
         }
 
@@ -4157,7 +4164,7 @@ namespace MigraDoc.Rendering
 
             var domFont = CurrentDomFont;
             var shift = isListSymbol || !_documentRenderer.IncludeBaselineShiftInLineMetrics
-                ? 0 : domFont.BaselineShift.Point + GetScriptBaselineShift(domFont, font);
+                ? 0 : domFont.BaselineShift.Point + GetScriptBaselineShift(domFont, font) + GetInlineImageBaselineShift();
             var rawDescent = isListSymbol ? 0 : FontHandler.GetDescent(font).Point;
             var unshiftedDescent = Math.Max(_currentVerticalInfo.UnshiftedDescent, rawDescent);
             var shiftedAscent = _currentVerticalInfo.ShiftedAscent;

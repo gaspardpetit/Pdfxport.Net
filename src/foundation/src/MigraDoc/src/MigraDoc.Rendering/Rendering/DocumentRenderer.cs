@@ -378,8 +378,8 @@ namespace MigraDoc.Rendering
         public Func<Paragraph, IReadOnlyList<XFont>, double?>? ExactFinalLineHeight { get; set; }
 
         /// <summary>
-        /// Gets or sets whether <see cref="Font.BaselineShift"/> and
-        /// <see cref="ScriptBaselineShift"/> contribute to PDF line metrics.
+        /// Gets or sets whether <see cref="Font.BaselineShift"/>,
+        /// <see cref="ScriptBaselineShift"/> and <see cref="InlineImageBaselineShift"/> contribute to PDF line metrics.
         /// The default is true. False retains font and image size contributions but ignores
         /// the signed shift when measuring a line; shifted ink may extend outside its box.
         /// </summary>
@@ -490,6 +490,16 @@ namespace MigraDoc.Rendering
         /// Optional vertical paint offset in points for an inline image; positive values move it down.
         /// </summary>
         public Func<Image, double?>? InlineImageVerticalOffset { get; set; }
+
+        /// <summary>
+        /// Optional additional baseline shift in points for an inline image; positive
+        /// values raise the image and negative values lower it. Adds to the containing
+        /// font's BaselineShift and contributes to line metrics when
+        /// IncludeBaselineShiftInLineMetrics is true. Exact line heights remain fixed.
+        /// Null and nonfinite results add no shift. InlineImageVerticalOffset remains
+        /// an independent paint-only offset.
+        /// </summary>
+        public Func<Image, double?>? InlineImageBaselineShift { get; set; }
 
         /// <summary>
         /// Supplies a minimum top-border space, in points, for a table fragment starting at the given row.
