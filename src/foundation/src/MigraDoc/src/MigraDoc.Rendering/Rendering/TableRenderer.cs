@@ -910,7 +910,10 @@ namespace MigraDoc.Rendering
                 borders.GetWidth(BorderType.Bottom).Point,
                 cell.Column.LeftPadding.Point)
             {
-                RowTopNarrowestBand = HorizontalBoundaryBands(row).Narrowest
+                RowTopNarrowestBand = HorizontalBoundaryBands(row).Narrowest,
+                FragmentStartRowIndex = _startRow,
+                FragmentEndRowIndex = _endRow,
+                IsContinuation = _startRow > _lastHeaderRow + 1
             });
         }
 

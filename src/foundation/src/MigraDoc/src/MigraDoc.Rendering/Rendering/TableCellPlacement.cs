@@ -29,6 +29,25 @@ namespace MigraDoc.Rendering
         /// the logical row boundary rather than a repeated header's page position.
         /// </remarks>
         public double RowTopNarrowestBand { get; init; }
+
+        /// <summary>
+        /// Gets the zero-based first body row index in the current table fragment,
+        /// inclusive. Actively repeated heading rows are excluded from this interval.
+        /// </summary>
+        public int FragmentStartRowIndex { get; init; }
+
+        /// <summary>
+        /// Gets the zero-based last body row index in the current table fragment,
+        /// inclusive. Repeated heading cells can lie outside the body row interval.
+        /// </summary>
+        public int FragmentEndRowIndex { get; init; }
+
+        /// <summary>
+        /// Gets whether this body row interval follows an earlier fragment of the
+        /// same table, including an earlier column on the same physical page.
+        /// Moving the first fragment to a later page does not make it a continuation.
+        /// </summary>
+        public bool IsContinuation { get; init; }
     }
 
     /// <summary>
