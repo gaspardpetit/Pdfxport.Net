@@ -1532,7 +1532,7 @@ namespace MigraDoc.Rendering
             Font font = CurrentDomFont;
             XFont xFont = CurrentFont;
             if (font.Subscript || font.Superscript)
-                xFont = FontHandler.ToSubSuperFont(xFont);
+                xFont = FontHandler.ToSubSuperFont(xFont, GetScriptScale(xFont, font.Subscript));
 
             var gridPitch = _documentRenderer.TabLeaderGridPitch?.Invoke(_paragraph, tabOffset.Leader, xFont);
             if (gridPitch is double grid && !Double.IsNaN(grid) && !Double.IsInfinity(grid) && grid > 0)
@@ -1677,7 +1677,7 @@ namespace MigraDoc.Rendering
             Font font = CurrentDomFont;
             XFont xFont = CurrentFont;
             if (font.Subscript || font.Superscript)
-                xFont = FontHandler.ToSubSuperFont(xFont);
+                xFont = FontHandler.ToSubSuperFont(xFont, GetScriptScale(xFont, font.Subscript));
 
             XUnitPt wordWidth = MeasureString(word);
             RenderExactLineShading(wordWidth, word);
@@ -1791,7 +1791,7 @@ namespace MigraDoc.Rendering
             var naturalWidth = _gfx.MeasureString(word, font, StringFormat).Width * GetTextHorizontalScale();
             var domFont = CurrentDomFont;
             if (domFont.Subscript || domFont.Superscript)
-                naturalWidth *= FontHandler.GetSubSuperScaling(font);
+                naturalWidth *= GetScriptScale(font, domFont.Subscript);
             return IsFinite(sum) && naturalWidth + sum >= 0 && copy.Any(value => value != 0) ? copy : null;
         }
 
@@ -2002,10 +2002,17 @@ namespace MigraDoc.Rendering
             }
         }
 
-        // Shared by painting and shifted envelope calculation.
-        static double ScriptBaselineFromLineBottom(Font font, XFont xFont)
+        double GetScriptScale(XFont font, bool subscript)
         {
-            var scale = FontHandler.GetSubSuperScaling(xFont);
+            var scale = _documentRenderer.ScriptFontScale?.Invoke(font, subscript);
+            return scale is > 0 and <= 1 && IsFinite(scale.Value)
+                ? scale.Value : FontHandler.GetSubSuperScaling(font);
+        }
+
+        // Shared by painting and shifted envelope calculation.
+        double ScriptBaselineFromLineBottom(Font font, XFont xFont)
+        {
+            var scale = GetScriptScale(xFont, font.Subscript);
             var descent = FontHandler.GetDescent(xFont).Point;
             return font.Subscript ? -scale * descent
                 : -xFont.GetHeight() + scale * (xFont.GetHeight() - descent);
@@ -3172,7 +3179,7 @@ namespace MigraDoc.Rendering
             var font = CurrentDomFont;
 
             if (font.Subscript || font.Superscript)
-                width *= FontHandler.GetSubSuperScaling(xFont);
+                width *= GetScriptScale(xFont, font.Subscript);
 
             if (GetTextPairAdvances(word, xFont) is { } pairAdvances)
                 width += pairAdvances.Sum();
@@ -3302,7 +3309,7 @@ namespace MigraDoc.Rendering
                 return 0;
             var font = CurrentDomFont;
             return font.Subscript || font.Superscript
-                ? adjustment * FontHandler.GetSubSuperScaling(xFont) : adjustment;
+                ? adjustment * GetScriptScale(xFont, font.Subscript) : adjustment;
         }
 
         double GetRenderOnlyTrailingGlyphKerning(string word, XFont xFont)
@@ -3313,7 +3320,7 @@ namespace MigraDoc.Rendering
                 return 0;
             var font = CurrentDomFont;
             return font.Subscript || font.Superscript
-                ? adjustment * FontHandler.GetSubSuperScaling(xFont) : adjustment;
+                ? adjustment * GetScriptScale(xFont, font.Subscript) : adjustment;
         }
 
         double GetLeadingKerningAfterBlank(string word)
@@ -4151,7 +4158,7 @@ namespace MigraDoc.Rendering
             var hasScript = _currentVerticalInfo.HasScriptEnvelope;
             if (!isListSymbol && (domFont.Subscript || domFont.Superscript))
             {
-                var scale = FontHandler.GetSubSuperScaling(font);
+                var scale = GetScriptScale(font, domFont.Subscript);
                 var fontHeight = font.GetHeight();
                 // Script baseline relative to the original line bottom. Keeping this
                 // envelope separate lets a later, larger font change the common

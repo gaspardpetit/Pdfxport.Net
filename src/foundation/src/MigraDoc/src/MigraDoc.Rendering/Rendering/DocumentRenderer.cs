@@ -385,6 +385,14 @@ namespace MigraDoc.Rendering
         public bool IncludeBaselineShiftInLineMetrics { get; set; } = true;
 
         /// <summary>
+        /// Optional subscript/superscript font scale used for line fitting and painting.
+        /// The callback receives the unscaled font and true for subscript, false for
+        /// superscript. Return a finite ratio greater than zero and at most one;
+        /// null or invalid values retain the default font-metric scale.
+        /// </summary>
+        public Func<XFont, bool, double?>? ScriptFontScale { get; set; }
+
+        /// <summary>
         /// Supplies minimum line height and inherent line space, in points, for a resolved font
         /// in a paragraph. Both values must be finite and positive; null or invalid values
         /// preserve the normal font metrics.
