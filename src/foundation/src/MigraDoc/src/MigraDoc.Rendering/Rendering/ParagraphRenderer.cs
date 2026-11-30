@@ -1998,7 +1998,8 @@ namespace MigraDoc.Rendering
                     _paragraph.Format.LineSpacingRule != LineSpacingRule.Exactly)
                     position -= verticalInfo.Descent.Point - verticalInfo.UnshiftedDescent;
 
-                return position - font.BaselineShift.ToXUnitPt();
+                return position - font.BaselineShift.ToXUnitPt() -
+                    XUnitPt.FromPoint(GetScriptBaselineShift(font, xFont));
             }
         }
 
@@ -2007,6 +2008,14 @@ namespace MigraDoc.Rendering
             var scale = _documentRenderer.ScriptFontScale?.Invoke(font, subscript);
             return scale is > 0 and <= 1 && IsFinite(scale.Value)
                 ? scale.Value : FontHandler.GetSubSuperScaling(font);
+        }
+
+        double GetScriptBaselineShift(Font font, XFont xFont)
+        {
+            if (!(font.Subscript || font.Superscript) || _documentRenderer.ScriptBaselineShift is not { } policy)
+                return 0;
+            var shift = policy(xFont, font.Subscript, GetScriptScale(xFont, font.Subscript));
+            return shift is double value && IsFinite(value) ? value : 0;
         }
 
         // Shared by painting and shifted envelope calculation.
@@ -4148,7 +4157,7 @@ namespace MigraDoc.Rendering
 
             var domFont = CurrentDomFont;
             var shift = isListSymbol || !_documentRenderer.IncludeBaselineShiftInLineMetrics
-                ? 0 : domFont.BaselineShift.Point;
+                ? 0 : domFont.BaselineShift.Point + GetScriptBaselineShift(domFont, font);
             var rawDescent = isListSymbol ? 0 : FontHandler.GetDescent(font).Point;
             var unshiftedDescent = Math.Max(_currentVerticalInfo.UnshiftedDescent, rawDescent);
             var shiftedAscent = _currentVerticalInfo.ShiftedAscent;

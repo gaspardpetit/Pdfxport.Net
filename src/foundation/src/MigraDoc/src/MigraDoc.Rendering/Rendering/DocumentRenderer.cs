@@ -378,7 +378,8 @@ namespace MigraDoc.Rendering
         public Func<Paragraph, IReadOnlyList<XFont>, double?>? ExactFinalLineHeight { get; set; }
 
         /// <summary>
-        /// Gets or sets whether <see cref="Font.BaselineShift"/> contributes to PDF line metrics.
+        /// Gets or sets whether <see cref="Font.BaselineShift"/> and
+        /// <see cref="ScriptBaselineShift"/> contribute to PDF line metrics.
         /// The default is true. False retains font and image size contributions but ignores
         /// the signed shift when measuring a line; shifted ink may extend outside its box.
         /// </summary>
@@ -391,6 +392,15 @@ namespace MigraDoc.Rendering
         /// null or invalid values retain the default font-metric scale.
         /// </summary>
         public Func<XFont, bool, double?>? ScriptFontScale { get; set; }
+
+        /// <summary>
+        /// Optional additional script baseline shift in points; positive raises and
+        /// negative lowers the glyph. Arguments are the unscaled font, true for
+        /// subscript (false for superscript), and the selected script font scale.
+        /// Null or nonfinite results add no shift. Font.BaselineShift remains additive.
+        /// IncludeBaselineShiftInLineMetrics also controls this shift's line contribution.
+        /// </summary>
+        public Func<XFont, bool, double, double?>? ScriptBaselineShift { get; set; }
 
         /// <summary>
         /// Supplies minimum line height and inherent line space, in points, for a resolved font
