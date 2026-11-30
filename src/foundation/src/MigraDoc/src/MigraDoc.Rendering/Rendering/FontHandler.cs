@@ -120,12 +120,15 @@ namespace MigraDoc.Rendering
         }
 
         internal static XFont ToSubSuperFont(XFont font)
+            => ToSubSuperFont(font, GetSubSuperScaling(font));
+
+        internal static XFont ToSubSuperFont(XFont font, double scale)
         {
 #if PSGFX
-            double size = font.Size * GetSubSuperScaling(font);
+            double size = font.Size * scale;
             return new XFont(font.FontFace.FamilyName, size, font.Style/*, font.PdfOptions*/);  // TODO #PSG
 #else
-            double size = font.Size * GetSubSuperScaling(font);
+            double size = font.Size * scale;
             return new XFont(font.Name, size, font.Style, font.PdfOptions);
 #endif
         }
