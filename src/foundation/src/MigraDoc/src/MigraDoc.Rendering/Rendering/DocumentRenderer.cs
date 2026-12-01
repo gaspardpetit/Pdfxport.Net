@@ -480,6 +480,15 @@ namespace MigraDoc.Rendering
         public Func<Font, (double StrokeWidthFactor, double VerticalOffsetFactor)?>? UnderlineGeometry { get; set; }
 
         /// <summary>
+        /// Optional distance in points between the centers of double-underline
+        /// strokes, selected for the resolved font. The second stroke is below the
+        /// first; stroke width and the first stroke's position are unchanged.
+        /// Null, nonfinite, or nonpositive results retain the default distance of
+        /// twice the stroke width. Other underline styles do not invoke this policy.
+        /// </summary>
+        public Func<Font, double?>? DoubleUnderlineSeparation { get; set; }
+
+        /// <summary>
         /// Adjusts a word's measured width in points for paragraph layout. The callback
         /// runs during formatting only; it does not change painted glyph advances.
         /// Return null to use the measured width. Non-finite adjustments and resulting
