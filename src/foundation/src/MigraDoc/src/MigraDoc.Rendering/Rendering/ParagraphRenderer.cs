@@ -4459,7 +4459,7 @@ namespace MigraDoc.Rendering
                 _documentRenderer.UnderlineVerticalOffsetFactor ?? 0.33;
 
             bool penChanged = UnderlinePenChanged(pen, offsetFactor, offsetPoints, font.Underline == Underline.Double, font.Underline == Underline.Wavy) ||
-                _currentUnderlinePen != null && _currentUnderlineBaselineShift != font.BaselineShift.Point;
+                _currentUnderlinePen != null && _currentUnderlineBaselinePosition != CurrentBaselinePosition;
             if (penChanged)
             {
                 if (_currentUnderlinePen != null)
@@ -4503,13 +4503,13 @@ namespace MigraDoc.Rendering
             _underlineStartPos = xPosition;
             _underlineEndPos = xPosition;
             _currentUnderlineBaselinePosition = CurrentBaselinePosition;
-            _currentUnderlineBaselineShift = CurrentDomFont.BaselineShift.Point;
         }
 
         void EndUnderline(XPen pen, XUnitPt xPosition)
         {
-            XUnitPt yPosition = _currentUnderlineBaselineShift != 0 || CurrentDomFont.BaselineShift.Point != 0
-                ? _currentUnderlineBaselinePosition : CurrentBaselinePosition;
+            // The following leaf may have a different image, script, or font
+            // offset. Close this segment on the baseline that opened it.
+            XUnitPt yPosition = _currentUnderlineBaselinePosition;
             // Layout expansion changes the common baseline, not the underline's
             // distance from it. Exact lines retain their scaled paragraph descent.
             var underlineDescent = _currentVerticalInfo.HasBaselineShift &&
@@ -4584,7 +4584,6 @@ namespace MigraDoc.Rendering
         XUnitPt _underlineStartPos;
         XUnitPt _underlineEndPos;
         XUnitPt _currentUnderlineBaselinePosition;
-        double _currentUnderlineBaselineShift;
         double _currentUnderlineOffsetFactor;
 
         double? _currentUnderlineOffsetPoints;

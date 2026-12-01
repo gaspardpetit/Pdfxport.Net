@@ -1,6 +1,7 @@
 // MigraDoc - Creating Documents on the Fly
 // See the LICENSE file in the solution root for more information.
 
+using System.Globalization;
 using FluentAssertions;
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.DocumentObjectModel.Shapes;
@@ -9,6 +10,8 @@ using PdfSharp.Diagnostics;
 using PdfSharp.Drawing;
 using PdfSharp.Fonts;
 using PdfSharp.Quality;
+using PdfSharp.Pdf.Content;
+using PdfSharp.Pdf.Content.Objects;
 using PdfSharp.TestHelper;
 using Xunit;
 
@@ -229,6 +232,57 @@ public class InlineImageBaselineShiftTests : IDisposable
             // PDF text uses upward Y; image rectangles use downward Y.
             return (pdf.Pages[0].Height.Point - ys[0], pdf.Pages[0].Height.Point - ys[1],
                 frame.Y, area.Height.Point);
+        }
+    }
+
+    [Theory]
+    [InlineData(-30, false)]
+    [InlineData(30, false)]
+    [InlineData(-30, true)]
+    [InlineData(30, true)]
+    public void UnderlinesStayWithTheirOwningTextOrImage(double shift, bool underlineImage)
+    {
+        for (int mode = 0; mode < 3; mode++)
+        {
+            var control = RenderUnderlines(0, false, mode);
+            var actual = RenderUnderlines(shift, underlineImage, mode);
+            (actual.TextY - actual.Strokes[0]).Should().BeApproximately(
+                control.TextY - control.Strokes[0], .002);
+            (actual.TextY - actual.Strokes[^1]).Should().BeApproximately(
+                control.TextY - control.Strokes[^1], .002);
+            if (underlineImage)
+                actual.Strokes[1].Should().BeApproximately(actual.Strokes[0] + shift, .002);
+        }
+
+        (double TextY, double[] Strokes) RenderUnderlines(double offset, bool decorateImage, int mode)
+        {
+            var document = Create();
+            var paragraph = document.LastSection.AddParagraph();
+            if (mode == 0)
+            {
+                paragraph.Format.LineSpacingRule = LineSpacingRule.Exactly;
+                paragraph.Format.LineSpacing = Unit.FromPoint(100);
+            }
+            paragraph.AddFormattedText("BEFORE").Underline = Underline.Single;
+            var run = paragraph.AddFormattedText();
+            run.Underline = decorateImage ? Underline.Single : Underline.None;
+            var image = run.AddImage(Pixel);
+            image.Width = Unit.FromPoint(20);
+            image.Height = Unit.FromPoint(40);
+            paragraph.AddFormattedText("AFTER").Underline = Underline.Single;
+            var renderer = new PdfDocumentRenderer { Document = document };
+            renderer.DocumentRenderer.InlineImageBaselineShift = _ => offset;
+            renderer.DocumentRenderer.IncludeBaselineShiftInLineMetrics = mode != 1;
+            renderer.RenderDocument();
+            using var pdf = renderer.PdfDocument;
+            var strokes = ContentReader.ReadContent(pdf.Pages[0]).OfType<COperator>()
+                .Where(op => op.OpCode.Name == "m")
+                .Select(op => double.Parse(op.Operands[1].ToString()!, CultureInfo.InvariantCulture)).ToArray();
+            strokes.Should().HaveCount(decorateImage && offset != 0 ? 3 : 2);
+            var reader = PdfFileHelper.GetPageContentStreamEnumerator(pdf, 0).Text;
+            reader.MoveAndGetNext(true, out var text).Should().BeTrue();
+            text!.Text.Should().Be("BEFORE");
+            return (text.Y, strokes);
         }
     }
 
