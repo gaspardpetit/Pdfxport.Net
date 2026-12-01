@@ -175,6 +175,63 @@ public class InlineImageBaselineShiftTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(ListType.BulletList1, -30)]
+    [InlineData(ListType.BulletList1, 30)]
+    [InlineData(ListType.NumberList1, -30)]
+    [InlineData(ListType.NumberList1, 30)]
+    public void ImageFirstListMarkerKeepsTheOrdinaryTextBaseline(ListType listType, double shift)
+    {
+        // Exact lines, excluded shift metrics, and an expanding natural line.
+        for (int mode = 0; mode < 3; mode++)
+        {
+            var control = RenderList(0, mode);
+            var actual = RenderList(shift, mode);
+            (actual.MarkerY - actual.TextY).Should().BeApproximately(
+                control.MarkerY - control.TextY, .002);
+            (actual.ImageY - actual.TextY).Should().BeApproximately(
+                control.ImageY - control.TextY - shift, .002);
+            if (mode != 2)
+            {
+                actual.MarkerY.Should().BeApproximately(control.MarkerY, .002);
+                actual.TextY.Should().BeApproximately(control.TextY, .002);
+                actual.Height.Should().BeApproximately(control.Height, .002);
+            }
+        }
+
+        (double MarkerY, double TextY, double ImageY, double Height) RenderList(double offset, int mode)
+        {
+            var document = Create();
+            var paragraph = document.LastSection.AddParagraph();
+            paragraph.Format.ListInfo.ListType = listType;
+            paragraph.Format.LeftIndent = Unit.FromPoint(30);
+            if (mode == 0)
+            {
+                paragraph.Format.LineSpacingRule = LineSpacingRule.Exactly;
+                paragraph.Format.LineSpacing = Unit.FromPoint(100);
+            }
+            var image = paragraph.AddImage(Pixel);
+            image.Width = Unit.FromPoint(20);
+            image.Height = Unit.FromPoint(40);
+            paragraph.AddText("AFTER");
+            var renderer = new PdfDocumentRenderer { Document = document };
+            renderer.DocumentRenderer.IncludeBaselineShiftInLineMetrics = mode != 1;
+            renderer.DocumentRenderer.InlineImageBaselineShift = _ => offset;
+            XRect frame = default;
+            renderer.DocumentRenderer.ImagePaintRectangle = (_, rect) => { frame = rect; return rect; };
+            renderer.RenderDocument();
+            using var pdf = renderer.PdfDocument;
+            var ys = new List<double>();
+            var reader = PdfFileHelper.GetPageContentStreamEnumerator(pdf, 0).Text;
+            while (reader.MoveAndGetNext(true, out var item)) ys.Add(item!.Y);
+            ys.Should().HaveCount(2);
+            var area = renderer.DocumentRenderer.GetRenderInfoFromPage(1)![0].LayoutInfo.ContentArea;
+            // PDF text uses upward Y; image rectangles use downward Y.
+            return (pdf.Pages[0].Height.Point - ys[0], pdf.Pages[0].Height.Point - ys[1],
+                frame.Y, area.Height.Point);
+        }
+    }
+
     [Fact]
     public void OrdinaryTextDoesNotInvokeImagePolicy()
     {

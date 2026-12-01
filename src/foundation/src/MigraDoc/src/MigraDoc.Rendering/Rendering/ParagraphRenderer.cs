@@ -1976,38 +1976,38 @@ namespace MigraDoc.Rendering
         Hyperlink? _currentHyperlink;
         XRect _hyperlinkRect;
 
-        XUnitPt CurrentBaselinePosition
+        XUnitPt CurrentBaselinePosition => GetBaselinePosition(includeImageShift: true);
+
+        XUnitPt GetBaselinePosition(bool includeImageShift)
         {
-            get
-            {
-                VerticalLineInfo verticalInfo = _currentVerticalInfo;
-                XUnitPt position = _currentYPosition + _exactParagraphBaselineOffset;
-                if (_paragraph.Format.LineSpacingRule == LineSpacingRule.Exactly &&
-                    _documentRenderer.ExactFontBaselineOffset?.Invoke(_paragraph, CurrentFont) is double offset &&
-                    !double.IsNaN(offset) && !double.IsInfinity(offset))
-                    position += offset;
+            VerticalLineInfo verticalInfo = _currentVerticalInfo;
+            XUnitPt position = _currentYPosition + _exactParagraphBaselineOffset;
+            if (_paragraph.Format.LineSpacingRule == LineSpacingRule.Exactly &&
+                _documentRenderer.ExactFontBaselineOffset?.Invoke(_paragraph, CurrentFont) is double offset &&
+                !double.IsNaN(offset) && !double.IsInfinity(offset))
+                position += offset;
 
-                Font font = CurrentDomFont;
-                XFont xFont = CurrentFont;
+            Font font = CurrentDomFont;
+            XFont xFont = CurrentFont;
 
-                double setLineSpace = verticalInfo.InherentLineSpace;
-                // Set position to bottom of text.
-                position += setLineSpace;
-                if (font.Subscript || font.Superscript)
-                    position += ScriptBaselineFromLineBottom(font, xFont);
-                else
-                    // Move descender up.
-                    position -= verticalInfo.Descent;
+            double setLineSpace = verticalInfo.InherentLineSpace;
+            // Set position to bottom of text.
+            position += setLineSpace;
+            if (font.Subscript || font.Superscript)
+                position += ScriptBaselineFromLineBottom(font, xFont);
+            else
+                // Move descender up.
+                position -= verticalInfo.Descent;
 
-                // Script offsets were measured from the unshifted line bottom. Move
-                // them with the common baseline when shifted runs enlarge descent.
-                if ((font.Subscript || font.Superscript) && verticalInfo.HasBaselineShift &&
-                    _paragraph.Format.LineSpacingRule != LineSpacingRule.Exactly)
-                    position -= verticalInfo.Descent.Point - verticalInfo.UnshiftedDescent;
+            // Script offsets were measured from the unshifted line bottom. Move
+            // them with the common baseline when shifted runs enlarge descent.
+            if ((font.Subscript || font.Superscript) && verticalInfo.HasBaselineShift &&
+                _paragraph.Format.LineSpacingRule != LineSpacingRule.Exactly)
+                position -= verticalInfo.Descent.Point - verticalInfo.UnshiftedDescent;
 
-                return position - font.BaselineShift.ToXUnitPt() -
-                    XUnitPt.FromPoint(GetScriptBaselineShift(font, xFont) + GetInlineImageBaselineShift());
-            }
+            return position - font.BaselineShift.ToXUnitPt() -
+                XUnitPt.FromPoint(GetScriptBaselineShift(font, xFont) +
+                    (includeImageShift ? GetInlineImageBaselineShift() : 0));
         }
 
         double GetScriptScale(XFont font, bool subscript)
@@ -3424,7 +3424,10 @@ namespace MigraDoc.Rendering
             if (GetListSymbol(out var symbol, out var font))
             {
                 var brush = FontHandler.FontColorToXBrush(_paragraph.Format.Font);
-                _gfx.DrawString(symbol, font, brush, CurrentPaintXPosition, CurrentBaselinePosition);
+                // The current leaf may be an image, but its per-image shift
+                // belongs to that image, not to the paragraph's list marker.
+                _gfx.DrawString(symbol, font, brush, CurrentPaintXPosition,
+                    GetBaselinePosition(includeImageShift: false));
                 _currentXPosition += _gfx.MeasureString(symbol, font, StringFormat).Width;
                 var tabOffset = NextTabOffset();
                 _currentXPosition += tabOffset.Offset;
