@@ -4462,9 +4462,16 @@ namespace MigraDoc.Rendering
                 ? _documentRenderer.DoubleUnderlineSeparation?.Invoke(font) : null;
             var separation = selectedSeparation is > 0 && IsFinite(selectedSeparation.Value)
                 ? selectedSeparation : null;
+            var selectedWave = font.Underline == Underline.Wavy
+                ? _documentRenderer.WavyUnderlineGeometry?.Invoke(font) : null;
+            var waveGeometry = selectedWave is { AmplitudePoints: > 0, HalfPeriodPoints: > 0 } wave &&
+                IsFinite(wave.HalfPeriodPoints) &&
+                IsFinite(2 * (wave.AmplitudePoints + Math.Max(0.1, pen?.Width ?? 0)))
+                ? selectedWave : null;
             bool penChanged = UnderlinePenChanged(pen, offsetFactor, offsetPoints, font.Underline == Underline.Double, font.Underline == Underline.Wavy) ||
                 _currentUnderlinePen != null && (_currentUnderlineBaselinePosition != CurrentBaselinePosition ||
-                    _currentDoubleUnderlineSeparation != separation);
+                    _currentDoubleUnderlineSeparation != separation ||
+                    _currentWavyUnderlineGeometry != waveGeometry);
             if (penChanged)
             {
                 if (_currentUnderlinePen != null)
@@ -4478,6 +4485,7 @@ namespace MigraDoc.Rendering
                     _currentUnderlineIsDouble = font.Underline == Underline.Double;
                     _currentDoubleUnderlineSeparation = separation;
                     _currentUnderlineIsWavy = font.Underline == Underline.Wavy;
+                    _currentWavyUnderlineGeometry = waveGeometry;
                 }
 
                 _currentUnderlinePen = pen;
@@ -4554,8 +4562,14 @@ namespace MigraDoc.Rendering
 
             // A zero-width PDF pen is a hairline; keep its wave finite and visible.
             var scale = Math.Max(0.1, pen.Width);
-            var halfPeriod = 3 * scale;
-            var amplitude = scale;
+            var halfPeriod = _currentWavyUnderlineGeometry?.HalfPeriodPoints ?? 3 * scale;
+            var amplitude = _currentWavyUnderlineGeometry?.AmplitudePoints ?? scale;
+            if (start + halfPeriod / 2 <= start)
+            {
+                // An unrepresentable pitch cannot advance the first curve.
+                halfPeriod = 3 * scale;
+                amplitude = scale;
+            }
             var path = new XGraphicsPath();
             var x = start;
             var y = center.Point;
@@ -4565,6 +4579,8 @@ namespace MigraDoc.Rendering
             {
                 var segment = Math.Min(first ? halfPeriod / 2 : halfPeriod, end - x);
                 var next = x + segment;
+                if (next <= x)
+                    break; // A sub-resolution pitch must not stall the paint loop.
                 // Keep all control points inside the run, including a partial final wave.
                 path.AddBezier(x, y, x + segment / 2, y,
                     x + segment / 2, targetY, next, targetY);
@@ -4576,8 +4592,9 @@ namespace MigraDoc.Rendering
             var state = _gfx.Save();
             try
             {
-                _gfx.IntersectClip(new XRect(start, center.Point - 2 * scale,
-                    end - start, 4 * scale));
+                var halfBand = Math.Max(2 * scale, amplitude + scale);
+                _gfx.IntersectClip(new XRect(start, center.Point - halfBand,
+                    end - start, 2 * halfBand));
                 _gfx.DrawPath(pen, path);
             }
             finally
@@ -4594,6 +4611,7 @@ namespace MigraDoc.Rendering
 
         double? _currentUnderlineOffsetPoints;
         double? _currentDoubleUnderlineSeparation;
+        (double AmplitudePoints, double HalfPeriodPoints)? _currentWavyUnderlineGeometry;
         bool _currentUnderlineIsDouble;
         bool _currentUnderlineIsWavy;
         bool _currentUnderlineIsThick;
