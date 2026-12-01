@@ -493,7 +493,8 @@ namespace MigraDoc.Rendering
         /// AmplitudePoints is the distance from the wave center to either extreme;
         /// HalfPeriodPoints is the horizontal distance between opposite extremes.
         /// Both must be finite and positive, with a finite clipping height. Null or
-        /// invalid or unrepresentable geometry retains the stroke-width-based defaults. Stroke width,
+        /// invalid or unrepresentable geometry retains the stroke-width-based defaults.
+        /// A custom estimate above 4096 curves per segment also uses the defaults. Stroke width,
         /// wave center and text layout are unchanged. Other styles do not invoke it.
         /// </summary>
         public Func<Font, (double AmplitudePoints, double HalfPeriodPoints)?>? WavyUnderlineGeometry { get; set; }

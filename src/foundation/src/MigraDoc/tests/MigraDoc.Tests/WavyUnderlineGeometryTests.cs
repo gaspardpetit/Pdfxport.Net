@@ -112,12 +112,42 @@ public class WavyUnderlineGeometryTests : IDisposable
     }
 
     [Fact]
+    public void ExcessiveButRepresentablePitchFallsBackBeforeBuildingThePath()
+    {
+        // This pitch advances normally but would create tens of thousands
+        // of curves without the preflight budget.
+        var actual = Render(_ => (1, .001));
+        actual.Waves.Single().Curves.Length.Should().BeLessThan(4096);
+        actual.Should().BeEquivalentTo(Render(null));
+    }
+
+    [Theory]
+    [InlineData(1e-8)]
+    [InlineData(1e-6)]
+    [InlineData(.001)]
+    public void TinyRepresentablePitchesRetainDefaultOutput(double halfPeriod)
+    {
+        foreach (var metrics in new[] { false, true })
+            Render(_ => (1, halfPeriod), metrics: metrics).Should().BeEquivalentTo(Render(null, metrics: metrics));
+    }
+
+    [Fact]
+    public void CurveBudgetUsesTheRunExtentRatherThanAnAbsolutePitchThreshold()
+    {
+        // The same pitch is safe for a short run, so retain its selected amplitude.
+        var shortRun = Render(_ => (1, .001), text: ".").Waves.Single();
+        shortRun.Curves.Length.Should().BeInRange(1000, 4096);
+        (shortRun.Curves[0][5] - shortRun.Center).Should().BeApproximately(1, .002);
+        Render(_ => (1, .001)).Should().BeEquivalentTo(Render(null));
+    }
+
+    [Fact]
     public void SubResolutionPitchCannotStallThePaintLoop()
         => Render(_ => (1, double.Epsilon)).Should().BeEquivalentTo(Render(null));
 
     static Result Render(Func<Font, (double AmplitudePoints, double HalfPeriodPoints)?>? policy,
         bool metrics = false, bool custom = false, bool mixed = false,
-        Underline style = Underline.Wavy, double? strokeWidth = null)
+        Underline style = Underline.Wavy, double? strokeWidth = null, string text = "Wavy")
     {
         var document = new Document();
         document.Styles.Normal.Font.Name = "Arial";
@@ -125,7 +155,7 @@ public class WavyUnderlineGeometryTests : IDisposable
         var paragraph = document.AddSection().AddParagraph();
         paragraph.Format.LineSpacingRule = LineSpacingRule.Exactly;
         paragraph.Format.LineSpacing = Unit.FromPoint(100);
-        paragraph.AddFormattedText("Wavy").Underline = style;
+        paragraph.AddFormattedText(text).Underline = style;
         if (mixed)
         {
             var last = paragraph.AddFormattedText("Last");
@@ -161,11 +191,11 @@ public class WavyUnderlineGeometryTests : IDisposable
                 clip.Min(op => N(op.Operands[1])), clip.Max(op => N(op.Operands[1])), center,
                 path.Where(op => op.OpCode.Name == "c").Select(op => op.Operands.Select(N).ToArray()).ToArray()));
         }
-        var text = new List<(string Text, double X, double Y)>();
+        var textRuns = new List<(string Text, double X, double Y)>();
         var reader = PdfFileHelper.GetPageContentStreamEnumerator(pdf, 0).Text;
-        while (reader.MoveAndGetNext(true, out var item)) text.Add((item!.Text, item.X, item.Y));
+        while (reader.MoveAndGetNext(true, out var item)) textRuns.Add((item!.Text, item.X, item.Y));
         return new Result(waves.ToArray(), ops.Where(op => op.OpCode.Name == "w").Select(op => N(op.Operands[0])).ToArray(),
-            text.ToArray(), renderer.DocumentRenderer.GetRenderInfoFromPage(1)![0].LayoutInfo.ContentArea.Height.Point);
+            textRuns.ToArray(), renderer.DocumentRenderer.GetRenderInfoFromPage(1)![0].LayoutInfo.ContentArea.Height.Point);
     }
 
     static double N(CObject value) => double.Parse(value.ToString()!, CultureInfo.InvariantCulture);

@@ -4564,9 +4564,14 @@ namespace MigraDoc.Rendering
             var scale = Math.Max(0.1, pen.Width);
             var halfPeriod = _currentWavyUnderlineGeometry?.HalfPeriodPoints ?? 3 * scale;
             var amplitude = _currentWavyUnderlineGeometry?.AmplitudePoints ?? scale;
-            if (start + halfPeriod / 2 <= start)
+            // Include the initial half-length curve in a conservative estimate.
+            // Reject excessive custom tessellation before allocating any path data.
+            const int maxCustomWaveCurves = 4096;
+            var exceedsBudget = _currentWavyUnderlineGeometry.HasValue &&
+                Math.Ceiling((end - start) / halfPeriod) + 1 > maxCustomWaveCurves;
+            if (start + halfPeriod / 2 <= start || exceedsBudget)
             {
-                // An unrepresentable pitch cannot advance the first curve.
+                // Preserve native geometry for unrepresentable or over-budget pitches.
                 halfPeriod = 3 * scale;
                 amplitude = scale;
             }
