@@ -1298,6 +1298,13 @@ namespace MigraDoc.Rendering
                 ? XUnitPt.FromPoint(height) : originalHeight;
         }
 
+        double GetInlineImageBaselineShift()
+        {
+            var shift = _currentLeaf?.Current is Image image
+                ? _documentRenderer.InlineImageBaselineShift?.Invoke(image) : null;
+            return shift is double value && IsFinite(value) ? value : 0;
+        }
+
         void RenderImage(Image image)
         {
             var renderInfo = CurrentImageRenderInfo;
@@ -1969,38 +1976,38 @@ namespace MigraDoc.Rendering
         Hyperlink? _currentHyperlink;
         XRect _hyperlinkRect;
 
-        XUnitPt CurrentBaselinePosition
+        XUnitPt CurrentBaselinePosition => GetBaselinePosition(includeImageShift: true);
+
+        XUnitPt GetBaselinePosition(bool includeImageShift)
         {
-            get
-            {
-                VerticalLineInfo verticalInfo = _currentVerticalInfo;
-                XUnitPt position = _currentYPosition + _exactParagraphBaselineOffset;
-                if (_paragraph.Format.LineSpacingRule == LineSpacingRule.Exactly &&
-                    _documentRenderer.ExactFontBaselineOffset?.Invoke(_paragraph, CurrentFont) is double offset &&
-                    !double.IsNaN(offset) && !double.IsInfinity(offset))
-                    position += offset;
+            VerticalLineInfo verticalInfo = _currentVerticalInfo;
+            XUnitPt position = _currentYPosition + _exactParagraphBaselineOffset;
+            if (_paragraph.Format.LineSpacingRule == LineSpacingRule.Exactly &&
+                _documentRenderer.ExactFontBaselineOffset?.Invoke(_paragraph, CurrentFont) is double offset &&
+                !double.IsNaN(offset) && !double.IsInfinity(offset))
+                position += offset;
 
-                Font font = CurrentDomFont;
-                XFont xFont = CurrentFont;
+            Font font = CurrentDomFont;
+            XFont xFont = CurrentFont;
 
-                double setLineSpace = verticalInfo.InherentLineSpace;
-                // Set position to bottom of text.
-                position += setLineSpace;
-                if (font.Subscript || font.Superscript)
-                    position += ScriptBaselineFromLineBottom(font, xFont);
-                else
-                    // Move descender up.
-                    position -= verticalInfo.Descent;
+            double setLineSpace = verticalInfo.InherentLineSpace;
+            // Set position to bottom of text.
+            position += setLineSpace;
+            if (font.Subscript || font.Superscript)
+                position += ScriptBaselineFromLineBottom(font, xFont);
+            else
+                // Move descender up.
+                position -= verticalInfo.Descent;
 
-                // Script offsets were measured from the unshifted line bottom. Move
-                // them with the common baseline when shifted runs enlarge descent.
-                if ((font.Subscript || font.Superscript) && verticalInfo.HasBaselineShift &&
-                    _paragraph.Format.LineSpacingRule != LineSpacingRule.Exactly)
-                    position -= verticalInfo.Descent.Point - verticalInfo.UnshiftedDescent;
+            // Script offsets were measured from the unshifted line bottom. Move
+            // them with the common baseline when shifted runs enlarge descent.
+            if ((font.Subscript || font.Superscript) && verticalInfo.HasBaselineShift &&
+                _paragraph.Format.LineSpacingRule != LineSpacingRule.Exactly)
+                position -= verticalInfo.Descent.Point - verticalInfo.UnshiftedDescent;
 
-                return position - font.BaselineShift.ToXUnitPt() -
-                    XUnitPt.FromPoint(GetScriptBaselineShift(font, xFont));
-            }
+            return position - font.BaselineShift.ToXUnitPt() -
+                XUnitPt.FromPoint(GetScriptBaselineShift(font, xFont) +
+                    (includeImageShift ? GetInlineImageBaselineShift() : 0));
         }
 
         double GetScriptScale(XFont font, bool subscript)
@@ -3417,7 +3424,10 @@ namespace MigraDoc.Rendering
             if (GetListSymbol(out var symbol, out var font))
             {
                 var brush = FontHandler.FontColorToXBrush(_paragraph.Format.Font);
-                _gfx.DrawString(symbol, font, brush, CurrentPaintXPosition, CurrentBaselinePosition);
+                // The current leaf may be an image, but its per-image shift
+                // belongs to that image, not to the paragraph's list marker.
+                _gfx.DrawString(symbol, font, brush, CurrentPaintXPosition,
+                    GetBaselinePosition(includeImageShift: false));
                 _currentXPosition += _gfx.MeasureString(symbol, font, StringFormat).Width;
                 var tabOffset = NextTabOffset();
                 _currentXPosition += tabOffset.Offset;
@@ -4157,7 +4167,7 @@ namespace MigraDoc.Rendering
 
             var domFont = CurrentDomFont;
             var shift = isListSymbol || !_documentRenderer.IncludeBaselineShiftInLineMetrics
-                ? 0 : domFont.BaselineShift.Point + GetScriptBaselineShift(domFont, font);
+                ? 0 : domFont.BaselineShift.Point + GetScriptBaselineShift(domFont, font) + GetInlineImageBaselineShift();
             var rawDescent = isListSymbol ? 0 : FontHandler.GetDescent(font).Point;
             var unshiftedDescent = Math.Max(_currentVerticalInfo.UnshiftedDescent, rawDescent);
             var shiftedAscent = _currentVerticalInfo.ShiftedAscent;
@@ -4449,7 +4459,7 @@ namespace MigraDoc.Rendering
                 _documentRenderer.UnderlineVerticalOffsetFactor ?? 0.33;
 
             bool penChanged = UnderlinePenChanged(pen, offsetFactor, offsetPoints, font.Underline == Underline.Double, font.Underline == Underline.Wavy) ||
-                _currentUnderlinePen != null && _currentUnderlineBaselineShift != font.BaselineShift.Point;
+                _currentUnderlinePen != null && _currentUnderlineBaselinePosition != CurrentBaselinePosition;
             if (penChanged)
             {
                 if (_currentUnderlinePen != null)
@@ -4493,13 +4503,13 @@ namespace MigraDoc.Rendering
             _underlineStartPos = xPosition;
             _underlineEndPos = xPosition;
             _currentUnderlineBaselinePosition = CurrentBaselinePosition;
-            _currentUnderlineBaselineShift = CurrentDomFont.BaselineShift.Point;
         }
 
         void EndUnderline(XPen pen, XUnitPt xPosition)
         {
-            XUnitPt yPosition = _currentUnderlineBaselineShift != 0 || CurrentDomFont.BaselineShift.Point != 0
-                ? _currentUnderlineBaselinePosition : CurrentBaselinePosition;
+            // The following leaf may have a different image, script, or font
+            // offset. Close this segment on the baseline that opened it.
+            XUnitPt yPosition = _currentUnderlineBaselinePosition;
             // Layout expansion changes the common baseline, not the underline's
             // distance from it. Exact lines retain their scaled paragraph descent.
             var underlineDescent = _currentVerticalInfo.HasBaselineShift &&
@@ -4574,7 +4584,6 @@ namespace MigraDoc.Rendering
         XUnitPt _underlineStartPos;
         XUnitPt _underlineEndPos;
         XUnitPt _currentUnderlineBaselinePosition;
-        double _currentUnderlineBaselineShift;
         double _currentUnderlineOffsetFactor;
 
         double? _currentUnderlineOffsetPoints;
