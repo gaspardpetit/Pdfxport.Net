@@ -4458,8 +4458,13 @@ namespace MigraDoc.Rendering
             var offsetFactor = geometry?.VerticalOffsetFactor ??
                 _documentRenderer.UnderlineVerticalOffsetFactor ?? 0.33;
 
+            var selectedSeparation = font.Underline == Underline.Double
+                ? _documentRenderer.DoubleUnderlineSeparation?.Invoke(font) : null;
+            var separation = selectedSeparation is > 0 && IsFinite(selectedSeparation.Value)
+                ? selectedSeparation : null;
             bool penChanged = UnderlinePenChanged(pen, offsetFactor, offsetPoints, font.Underline == Underline.Double, font.Underline == Underline.Wavy) ||
-                _currentUnderlinePen != null && _currentUnderlineBaselinePosition != CurrentBaselinePosition;
+                _currentUnderlinePen != null && (_currentUnderlineBaselinePosition != CurrentBaselinePosition ||
+                    _currentDoubleUnderlineSeparation != separation);
             if (penChanged)
             {
                 if (_currentUnderlinePen != null)
@@ -4471,6 +4476,7 @@ namespace MigraDoc.Rendering
                     _currentUnderlineOffsetFactor = offsetFactor;
                     _currentUnderlineOffsetPoints = offsetPoints;
                     _currentUnderlineIsDouble = font.Underline == Underline.Double;
+                    _currentDoubleUnderlineSeparation = separation;
                     _currentUnderlineIsWavy = font.Underline == Underline.Wavy;
                 }
 
@@ -4529,8 +4535,8 @@ namespace MigraDoc.Rendering
 #endif
             if (_currentUnderlineIsDouble)
             {
-                // Leave one stroke width of clear space between the two strokes.
-                yPosition += 2 * pen.Width;
+                // Default to one stroke width of clear space between strokes.
+                yPosition += _currentDoubleUnderlineSeparation ?? 2 * pen.Width;
 #if PSGFX
                 _gfx.DrawLine(pen, new(_underlineStartPos, yPosition), new(xPosition, yPosition));
 #else
@@ -4587,6 +4593,7 @@ namespace MigraDoc.Rendering
         double _currentUnderlineOffsetFactor;
 
         double? _currentUnderlineOffsetPoints;
+        double? _currentDoubleUnderlineSeparation;
         bool _currentUnderlineIsDouble;
         bool _currentUnderlineIsWavy;
         bool _currentUnderlineIsThick;
