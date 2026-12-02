@@ -4455,6 +4455,10 @@ namespace MigraDoc.Rendering
                 }
             }
             var pen = GetUnderlinePen(isWord, font, geometry?.StrokeWidthFactor);
+            var selectedOffset = pen != null
+                ? _documentRenderer.UnderlineBaselineOffset?.Invoke(font) : null;
+            if (selectedOffset is double absoluteOffset && IsFinite(absoluteOffset))
+                offsetPoints = absoluteOffset;
             var offsetFactor = geometry?.VerticalOffsetFactor ??
                 _documentRenderer.UnderlineVerticalOffsetFactor ?? 0.33;
 
