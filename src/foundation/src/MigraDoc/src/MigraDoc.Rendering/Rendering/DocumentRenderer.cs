@@ -489,6 +489,17 @@ namespace MigraDoc.Rendering
         public Func<Font, double?>? DoubleUnderlineSeparation { get; set; }
 
         /// <summary>
+        /// Optionally selects wavy-underline geometry for the resolved font, in points.
+        /// AmplitudePoints is the distance from the wave center to either extreme;
+        /// HalfPeriodPoints is the horizontal distance between opposite extremes.
+        /// Both must be finite and positive, with a finite clipping height. Null or
+        /// invalid or unrepresentable geometry retains the stroke-width-based defaults.
+        /// A custom estimate above 4096 curves per segment also uses the defaults. Stroke width,
+        /// wave center and text layout are unchanged. Other styles do not invoke it.
+        /// </summary>
+        public Func<Font, (double AmplitudePoints, double HalfPeriodPoints)?>? WavyUnderlineGeometry { get; set; }
+
+        /// <summary>
         /// Adjusts a word's measured width in points for paragraph layout. The callback
         /// runs during formatting only; it does not change painted glyph advances.
         /// Return null to use the measured width. Non-finite adjustments and resulting
