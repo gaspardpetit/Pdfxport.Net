@@ -480,6 +480,16 @@ namespace MigraDoc.Rendering
         public Func<Font, (double StrokeWidthFactor, double VerticalOffsetFactor)?>? UnderlineGeometry { get; set; }
 
         /// <summary>
+        /// Optionally selects an underline's offset from its painted baseline in
+        /// points for the resolved font. Positive moves it below the baseline;
+        /// negative moves it above. A finite result, including zero, overrides the
+        /// offset from UnderlineGeometry, font metrics and global factors without
+        /// changing stroke width or text layout. Null/nonfinite results retain
+        /// the existing offset. Invoked only for leaves that paint an underline.
+        /// </summary>
+        public Func<Font, double?>? UnderlineBaselineOffset { get; set; }
+
+        /// <summary>
         /// Optional distance in points between the centers of double-underline
         /// strokes, selected for the resolved font. The second stroke is below the
         /// first; stroke width and the first stroke's position are unchanged.
