@@ -6,6 +6,7 @@ using FluentAssertions;
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.Rendering;
 using PdfSharp.Diagnostics;
+using PdfSharp.Drawing;
 using PdfSharp.Fonts;
 using PdfSharp.Pdf.Content;
 using PdfSharp.Pdf.Content.Objects;
@@ -44,8 +45,11 @@ public class WavyUnderlineGeometryTests : IDisposable
         var wave = actual.Waves.Single();
         wave.Center.Should().Be(control.Waves.Single().Center);
         (wave.Curves[0][4] - wave.Left).Should().BeApproximately(Math.Min(halfPeriod / 2, wave.Right - wave.Left), .002);
-        wave.Curves.SelectMany(c => new[] { c[1], c[3], c[5] }).Max()
-            .Should().BeApproximately(wave.Center + amplitude, .002);
+        var peak = wave.Curves.SelectMany(c => new[] { c[1], c[3], c[5] }).Max();
+        if (wave.Right - wave.Left >= halfPeriod / 2)
+            peak.Should().BeApproximately(wave.Center + amplitude, .002);
+        else
+            peak.Should().BeInRange(wave.Center, wave.Center + amplitude);
         foreach (var curve in wave.Curves)
             for (int i = 0; i < 6; i += 2)
             {
@@ -139,6 +143,45 @@ public class WavyUnderlineGeometryTests : IDisposable
         shortRun.Curves.Length.Should().BeInRange(1000, 4096);
         (shortRun.Curves[0][5] - shortRun.Center).Should().BeApproximately(1, .002);
         Render(_ => (1, .001)).Should().BeEquivalentTo(Render(null));
+    }
+
+    [Theory]
+    [InlineData(true, .25)]
+    [InlineData(true, .75)]
+    [InlineData(false, .25)]
+    [InlineData(false, .75)]
+    public void PartialWaveIsAPrefixOfTheFullCubic(bool firstCurve, double t)
+    {
+        using var measure = XGraphics.CreateMeasureContext(new XSize(200, 200), XGraphicsUnit.Point, XPageDirection.Downwards);
+        var width = measure.MeasureString("Wavy", new XFont("Arial", 12)).Width;
+        // Full cubic X coordinates are 0, .5, .5, 1. Choose the run's
+        // cut at a known parameter so the reference subdivision is explicit.
+        var fraction = 1.5 * t - 1.5 * t * t + t * t * t;
+        var halfPeriod = firstCurve ? 2 * width / fraction : width / (.5 + fraction);
+        const double amplitude = 2;
+        var wave = Render(_ => (amplitude, halfPeriod)).Waves.Single();
+        wave.Curves.Should().HaveCount(firstCurve ? 1 : 2);
+        var curve = wave.Curves[^1];
+        var start = firstCurve ? wave.Left : wave.Left + halfPeriod / 2;
+        var fullWidth = firstCurve ? halfPeriod / 2 : halfPeriod;
+        var startY = firstCurve ? wave.Center : wave.Center + amplitude;
+        var deltaY = firstCurve ? amplitude : -2 * amplitude;
+        curve[0].Should().BeApproximately(start + fullWidth * .5 * t, .002);
+        curve[1].Should().BeApproximately(startY, .002);
+        curve[2].Should().BeApproximately(start + fullWidth * (t - .5 * t * t), .002);
+        curve[3].Should().BeApproximately(startY + deltaY * t * t, .002);
+        curve[4].Should().BeApproximately(wave.Right, .002);
+        curve[5].Should().BeApproximately(startY + deltaY * t * t * (3 - 2 * t), .002);
+    }
+
+    [Fact]
+    public void VeryLongPeriodKeepsControlsInsideTheShortRun()
+    {
+        var wave = Render(_ => (1, double.MaxValue)).Waves.Single();
+        var curve = wave.Curves.Single();
+        for (int i = 0; i < 6; i += 2)
+            curve[i].Should().BeInRange(wave.Left, wave.Right);
+        curve[5].Should().BeApproximately(wave.Center, .002);
     }
 
     [Fact]
