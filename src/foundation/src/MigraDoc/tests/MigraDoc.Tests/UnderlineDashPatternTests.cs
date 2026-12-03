@@ -100,6 +100,35 @@ public class UnderlineDashPatternTests : IDisposable
     public void OddLengthPatternsRetainDefaultStyle()
         => Render(_ => [2, 1, 3]).Should().BeEquivalentTo(Render(null));
 
+    [Theory]
+    [InlineData(.0001, 1)]
+    [InlineData(.0004, 1)]
+    [InlineData(.0001, .3)]
+    [InlineData(.0001, 2)]
+    public void PatternsThatSerializeToAllZeroRetainDefault(double length, double width)
+    {
+        var actual = Render(_ => [length, length], width: width);
+        actual.Should().BeEquivalentTo(Render(null, width: width));
+        actual.Patterns.Single().Should().Contain(value => value > 0);
+    }
+
+    [Theory]
+    [InlineData(.3)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void MixedZeroAndNonzeroSerializedEntriesRemainValid(double width)
+    {
+        var actual = Render(_ => [.0001, .002], width: width);
+        actual.Patterns.Single().Should().Equal(0, .002);
+    }
+
+    [Theory]
+    [InlineData(.3)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void SmallRepresentablePatternsRemainSelected(double width)
+        => Render(_ => [.0006, .0006], width: width).Patterns.Single().Should().Equal(.001, .001);
+
     [Fact]
     public void HairlineDoesNotInvokePolicy()
         => Render(_ => throw new InvalidOperationException("Hairline"), width: 0);

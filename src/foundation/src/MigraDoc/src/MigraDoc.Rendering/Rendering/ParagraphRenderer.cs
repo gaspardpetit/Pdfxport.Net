@@ -4752,7 +4752,11 @@ namespace MigraDoc.Rendering
                 selected.All(length => length > 0 && IsFinite(length)) && IsFinite(selected.Sum()))
             {
                 var relativePattern = selected.Select(length => length / pen.Width).ToArray();
-                if (relativePattern.All(length => length > 0 && IsFinite(length)) && IsFinite(relativePattern.Sum()))
+                // Match the writer's precision after scaling back to points;
+                // an all-zero serialized dash array is invalid PDF content.
+                if (relativePattern.All(length => length > 0 && IsFinite(length)) && IsFinite(relativePattern.Sum()) &&
+                    relativePattern.Any(length =>
+                        PdfSharp.Pdf.Internal.PdfEncoders.ToString(length * pen.Width) != "0"))
                     pen.DashPattern = relativePattern;
             }
             return pen;
