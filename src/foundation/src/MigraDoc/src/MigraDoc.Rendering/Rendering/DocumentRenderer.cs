@@ -490,6 +490,17 @@ namespace MigraDoc.Rendering
         public Func<Font, double?>? UnderlineBaselineOffset { get; set; }
 
         /// <summary>
+        /// Optionally selects dash/gap pairs of lengths in points for Dotted,
+        /// Dash, DotDash and DotDotDash underlines, using the resolved font.
+        /// Every length must be finite and positive, with finite pattern totals.
+        /// Null, empty, odd-length or invalid arrays,
+        /// and patterns that cannot be represented relative to the pen width,
+        /// retain the default style. Hairline pens and other styles do not invoke
+        /// the callback. The array is copied; text layout and pen width are unchanged.
+        /// </summary>
+        public Func<Font, double[]?>? UnderlineDashPattern { get; set; }
+
+        /// <summary>
         /// Optional distance in points between the centers of double-underline
         /// strokes, selected for the resolved font. The second stroke is below the
         /// first; stroke width and the first stroke's position are unchanged.
