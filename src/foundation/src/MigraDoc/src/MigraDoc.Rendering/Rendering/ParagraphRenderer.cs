@@ -4586,11 +4586,32 @@ namespace MigraDoc.Rendering
             var first = true;
             while (x < end)
             {
-                var segment = Math.Min(first ? halfPeriod / 2 : halfPeriod, end - x);
+                var segment = first ? halfPeriod / 2 : halfPeriod;
+                var remaining = end - x;
+                if (segment > remaining)
+                {
+                    // Trim the original cubic instead of squeezing a complete
+                    // half-wave into the remainder. Its normalized X polynomial
+                    // is 1.5t - 1.5t² + t³, with derivative in [.75, 1.5].
+                    var fraction = remaining / segment;
+                    var t = fraction;
+                    for (int iteration = 0; iteration < 8; iteration++)
+                    {
+                        var error = t * (1.5 + t * (t - 1.5)) - fraction;
+                        var derivative = 1.5 + 3 * t * (t - 1);
+                        t = Math.Max(0, Math.Min(1, t - error / derivative));
+                    }
+                    // Left-hand de Casteljau subdivision; normalize before
+                    // multiplying to keep very large periods finite.
+                    var delta = targetY - y;
+                    path.AddBezier(x, y, Math.Min(end, x + segment / 2 * t), y,
+                        Math.Min(end, x + segment * (t - .5 * t * t)), y + delta * t * t,
+                        end, y + delta * t * t * (3 - 2 * t));
+                    break;
+                }
                 var next = x + segment;
                 if (next <= x)
                     break; // A sub-resolution pitch must not stall the paint loop.
-                // Keep all control points inside the run, including a partial final wave.
                 path.AddBezier(x, y, x + segment / 2, y,
                     x + segment / 2, targetY, next, targetY);
                 x = next;
