@@ -4667,6 +4667,9 @@ namespace MigraDoc.Rendering
             if (pen is null)
                 NRT.ThrowOnNull();
 
+            if (!pen.DashPattern.SequenceEqual(_currentUnderlinePen.DashPattern))
+                return true;
+
             if (offsetFactor != _currentUnderlineOffsetFactor || offsetPoints != _currentUnderlineOffsetPoints ||
                 isDouble != _currentUnderlineIsDouble || isWavy != _currentUnderlineIsWavy)
                 return true;
@@ -4742,6 +4745,20 @@ namespace MigraDoc.Rendering
                 _ => XDashStyle.Solid
 #endif
             };
+            if (pen.Width > 0 && font.Underline is
+                (Underline.Dotted or Underline.Dash or Underline.DotDash or Underline.DotDotDash) &&
+                _documentRenderer.UnderlineDashPattern?.Invoke(font) is { Length: > 0 } selected &&
+                selected.Length % 2 == 0 &&
+                selected.All(length => length > 0 && IsFinite(length)) && IsFinite(selected.Sum()))
+            {
+                var relativePattern = selected.Select(length => length / pen.Width).ToArray();
+                // Match the writer's precision after scaling back to points;
+                // an all-zero serialized dash array is invalid PDF content.
+                if (relativePattern.All(length => length > 0 && IsFinite(length)) && IsFinite(relativePattern.Sum()) &&
+                    relativePattern.Any(length =>
+                        PdfSharp.Pdf.Internal.PdfEncoders.ToString(length * pen.Width) != "0"))
+                    pen.DashPattern = relativePattern;
+            }
             return pen;
         }
 
