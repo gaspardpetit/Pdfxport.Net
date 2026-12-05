@@ -4442,6 +4442,10 @@ namespace MigraDoc.Rendering
         {
             var font = CurrentDomFont;
             var geometry = _documentRenderer.UnderlineGeometry?.Invoke(font);
+            if (geometry is { } selected &&
+                (!IsValidUnderlineWidthFactor(font, selected.StrokeWidthFactor) ||
+                 !IsValidUnderlineOffsetFactor(selected.VerticalOffsetFactor)))
+                geometry = null;
             double? offsetPoints = null;
             if (geometry == null && _documentRenderer.UseFontUnderlineMetrics)
             {
@@ -4461,6 +4465,8 @@ namespace MigraDoc.Rendering
                 offsetPoints = absoluteOffset;
             var offsetFactor = geometry?.VerticalOffsetFactor ??
                 _documentRenderer.UnderlineVerticalOffsetFactor ?? 0.33;
+            if (!IsValidUnderlineOffsetFactor(offsetFactor))
+                offsetFactor = 0.33;
 
             var selectedSeparation = font.Underline == Underline.Double
                 ? _documentRenderer.DoubleUnderlineSeparation?.Invoke(font) : null;
@@ -4530,9 +4536,7 @@ namespace MigraDoc.Rendering
             XUnitPt yPosition = _currentUnderlineBaselinePosition;
             // Layout expansion changes the common baseline, not the underline's
             // distance from it. Exact lines retain their scaled paragraph descent.
-            var underlineDescent = _currentVerticalInfo.HasBaselineShift &&
-                _paragraph.Format.LineSpacingRule != LineSpacingRule.Exactly
-                ? _currentVerticalInfo.UnshiftedDescent : _currentVerticalInfo.Descent.Point;
+            var underlineDescent = CurrentUnderlineDescent;
             yPosition += _currentUnderlineOffsetPoints ??
                 _currentUnderlineOffsetFactor * underlineDescent;
             if (_currentUnderlineIsWavy)
@@ -4697,6 +4701,22 @@ namespace MigraDoc.Rendering
             }
         }
 
+        double CurrentUnderlineDescent => _currentVerticalInfo.HasBaselineShift &&
+            _paragraph.Format.LineSpacingRule != LineSpacingRule.Exactly
+            ? _currentVerticalInfo.UnshiftedDescent : _currentVerticalInfo.Descent.Point;
+
+        bool IsValidUnderlineOffsetFactor(double factor)
+            => IsFinite(factor) && IsFinite(factor * CurrentUnderlineDescent);
+
+        static double GetUnderlineStrokeWidth(Font font, double factor)
+        {
+            var width = font.Size.Point * factor;
+            return font.Underline == Underline.Thick ? 2 * width : width;
+        }
+
+        static bool IsValidUnderlineWidthFactor(Font font, double factor)
+            => factor >= 0 && IsFinite(factor) && IsFinite(GetUnderlineStrokeWidth(font, factor));
+
         XPen? GetUnderlinePen(bool isWord, Font font, double? strokeWidthFactor)
         {
             var underlineType = font.Underline;
@@ -4707,10 +4727,13 @@ namespace MigraDoc.Rendering
                 return null;
 
             var underlineColor = font.UnderlineColor.IsEmpty ? font.Color : font.UnderlineColor;
-            var underlineWidth = font.Size.Point * (strokeWidthFactor ??
-                _documentRenderer.UnderlineStrokeWidthFactor ?? 1.0 / 16);
-            if (underlineType == Underline.Thick)
-                underlineWidth *= 2;
+            var globalFactor = _documentRenderer.UnderlineStrokeWidthFactor;
+            if (globalFactor is double selectedGlobal && !IsValidUnderlineWidthFactor(font, selectedGlobal))
+                globalFactor = null;
+            var factor = strokeWidthFactor ?? globalFactor ?? 1.0 / 16;
+            if (!IsValidUnderlineWidthFactor(font, factor))
+                factor = 1.0 / 16;
+            var underlineWidth = GetUnderlineStrokeWidth(font, factor);
 #if noCMYK
             XPen pen = new XPen(XColor.FromArgb(underlineColor.Argb), underlineWidth);
 #else
@@ -4723,7 +4746,7 @@ namespace MigraDoc.Rendering
 #endif
 #endif
             if (!isWord && underlineType == Underline.Single && strokeWidthFactor == null &&
-                _documentRenderer.UnderlineStrokeWidthFactor == null && _currentUnderlinePen != null &&
+                globalFactor == null && _currentUnderlinePen != null &&
                 !_currentUnderlineIsThick &&
                 pen.Color == _currentUnderlinePen.Color)
                 pen.Width = _currentUnderlinePen.Width;

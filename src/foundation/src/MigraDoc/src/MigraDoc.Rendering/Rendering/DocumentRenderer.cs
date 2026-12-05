@@ -296,7 +296,10 @@ namespace MigraDoc.Rendering
         /// </summary>
         public Func<int, double>? BodyBottomReservation { get; set; }
 
-        /// <summary>Optional underline stroke width as a fraction of font size. The default is 1/16.</summary>
+        /// <summary>
+        /// Optional underline stroke width as a fraction of font size. The default is 1/16.
+        /// Negative/nonfinite factors or overflowing stroke widths use the default; zero is a hairline.
+        /// </summary>
         public double? UnderlineStrokeWidthFactor { get; set; }
 
         /// <summary>
@@ -467,7 +470,10 @@ namespace MigraDoc.Rendering
         /// </summary>
         public bool UseFontUnderlineMetrics { get; set; }
 
-        /// <summary>Optional underline offset as a fraction of font descent. The default is 0.33.</summary>
+        /// <summary>
+        /// Optional underline offset as a fraction of font descent. The default is 0.33.
+        /// Nonfinite factors or overflowing offsets use the default. Finite negative offsets are valid.
+        /// </summary>
         public double? UnderlineVerticalOffsetFactor { get; set; }
 
         /// <summary>
@@ -476,7 +482,12 @@ namespace MigraDoc.Rendering
         /// </summary>
         public Func<Paragraph, XFont, double?>? ExactFontBaselineOffset { get; set; }
 
-        /// <summary>Optional font-specific underline factors; null uses the renderer-wide factors.</summary>
+        /// <summary>
+        /// Optional font-specific underline factors. Stroke factors must be nonnegative,
+        /// offset factors finite, and resulting stroke widths/offsets finite. Invalid
+        /// tuples are ignored as a whole, like null; font metrics and global/default
+        /// factors then apply normally. Zero-width hairlines and negative offsets are valid.
+        /// </summary>
         public Func<Font, (double StrokeWidthFactor, double VerticalOffsetFactor)?>? UnderlineGeometry { get; set; }
 
         /// <summary>
