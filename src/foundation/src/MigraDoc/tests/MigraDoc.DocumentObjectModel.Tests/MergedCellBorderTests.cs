@@ -115,6 +115,103 @@ public class MergedCellBorderTests : IDisposable
         Render(true).Should().Be(Render(false));
     }
 
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(2, true)]
+    public void EmptyVerticalTerminalSlotRetainsOwnerBottomBorder(int span, bool rtf)
+    {
+        var cell = CreateVerticalCell(span);
+        var border = Effective(cell, rtf).Bottom;
+        border.Width.Point.Should().Be(2.25);
+        border.Color.Should().Be(Colors.Magenta);
+        cell.Borders.Bottom.Width.Point.Should().Be(2.25);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ExplicitVerticalTerminalBorderStillTakesPrecedence(bool hidden, bool rtf)
+    {
+        var cell = CreateVerticalCell(1);
+        var terminal = cell.Table![1, 0].Borders.Bottom;
+        terminal.Width = Unit.FromPoint(3.5);
+        terminal.Color = Colors.Blue;
+        terminal.Visible = !hidden;
+        var border = Effective(cell, rtf).Bottom;
+        border.Width.Point.Should().Be(3.5);
+        border.Color.Should().Be(Colors.Blue);
+        border.Visible.Should().Be(!hidden);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExplicitZeroWidthVerticalTerminalStillSuppressesOwner(bool rtf)
+    {
+        var cell = CreateVerticalCell(1);
+        cell.Table![1, 0].Borders.Bottom.Width = Unit.FromPoint(0);
+        Effective(cell, rtf).Bottom.Width.Point.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false, 4, true)]
+    [InlineData(true, 4, true)]
+    [InlineData(false, 2.25, false)]
+    [InlineData(true, 2.25, false)]
+    public void VerticalNeighborConflictRulesRemainUnchanged(bool rtf, double width, bool neighborWins)
+    {
+        var cell = CreateVerticalCell(1);
+        var neighbor = cell.Table![2, 0].Borders.Top;
+        neighbor.Width = Unit.FromPoint(width);
+        neighbor.Color = Colors.Blue;
+        var border = Effective(cell, rtf).Bottom;
+        border.Width.Point.Should().Be(neighborWins ? width : 2.25);
+        border.Color.Should().Be(neighborWins ? Colors.Blue : Colors.Magenta);
+    }
+
+    [Fact]
+    public void MergedBottomBorderPaintMatchesAnExplicitTerminalDefinition()
+    {
+        (double X1, double Y1, double X2, double Y2) Render(bool terminal)
+        {
+            var cell = CreateVerticalCell(1, outerEdge: true);
+            cell.Document!.Styles.Normal.Font.Name = "Arial";
+            cell.Table!.Rows.Height = Unit.FromPoint(40);
+            cell.Table.Rows.HeightRule = RowHeightRule.Exactly;
+            cell.AddParagraph("Cell");
+            if (terminal)
+                cell.Table[3, 0].Borders.Bottom = cell.Borders.Bottom.Clone();
+            var renderer = new PdfDocumentRenderer { Document = cell.Document };
+            renderer.RenderDocument();
+            using var pdf = renderer.PdfDocument;
+            renderer.PageCount.Should().Be(1);
+            var stream = PdfFileHelper.GetPageContentStreamEnumerator(pdf, 0);
+            stream.Line.MoveAndGetNext(true, out var line).Should().BeTrue();
+            var result = (line!.X1, line.Y1, line.X2, line.Y2);
+            line.Y1.Should().BeApproximately(line.Y2, .001);
+            stream.Line.MoveAndGetNext(true, out _).Should().BeFalse();
+            return result;
+        }
+        Render(false).Should().Be(Render(true));
+    }
+
+    static Cell CreateVerticalCell(int mergeDown, bool outerEdge = false)
+    {
+        var table = new Document().AddSection().AddTable();
+        table.AddColumn(Unit.FromPoint(72));
+        for (int index = 0; index < 4; index++) table.AddRow();
+        var cell = table[outerEdge ? 3 - mergeDown : 0, 0];
+        cell.MergeDown = mergeDown;
+        cell.Borders.Bottom.Style = BorderStyle.Single;
+        cell.Borders.Bottom.Width = Unit.FromPoint(2.25);
+        cell.Borders.Bottom.Color = Colors.Magenta;
+        return cell;
+    }
+
     static Borders Effective(Cell cell, bool rtf)
     {
         var cells = new MergedCellList(cell.Table!);
