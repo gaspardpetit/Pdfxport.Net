@@ -79,6 +79,68 @@ public class ClosedRailJunctionPlacementTests : IDisposable
         Render(style, dx, dy, mode: "one").ShortStrokes.Should().Be(0);
     }
 
+    [Theory]
+    [InlineData(BorderStyle.Double)]
+    [InlineData(BorderStyle.Triple)]
+    [InlineData(BorderStyle.ThinThickSmallGap)]
+    [InlineData(BorderStyle.ThickThinSmallGap)]
+    [InlineData(BorderStyle.ThinThickThinSmallGap)]
+    [InlineData(BorderStyle.ThinThickThinMediumGap)]
+    public void OverlappingSubpointArmOffsetsUseACommonJunctionCenterline(BorderStyle style)
+    {
+        foreach (var reverse in new[] { false, true })
+        foreach (var (dx, dy) in new[] { (.25, 0.0), (0.0, -.25), (.25, -.25) })
+        {
+            var control = Render(style, 0, 0, reverse: reverse);
+            var moved = Render(style, dx, dy, reverse: reverse, mode: "oneClosed");
+            var vertical = moved.Junction.Where(line => line.X1 == line.X2).ToArray();
+            var horizontal = moved.Junction.Where(line => line.Y1 == line.Y2).ToArray();
+            var expectedVertical = control.Junction.Where(line => line.X1 == line.X2).ToArray();
+            var expectedHorizontal = control.Junction.Where(line => line.Y1 == line.Y2).ToArray();
+            vertical.Should().HaveCount(expectedVertical.Length);
+            horizontal.Should().HaveCount(expectedHorizontal.Length);
+            // The two ends of each outer rail must agree across the tile,
+            // rather than shifting the corner segments independently.
+            vertical[0].X1.Should().BeApproximately(vertical[2].X1, .002);
+            vertical[1].X1.Should().BeApproximately(vertical[3].X1, .002);
+            horizontal[0].Y1.Should().BeApproximately(horizontal[1].Y1, .002);
+            horizontal[2].Y1.Should().BeApproximately(horizontal[3].Y1, .002);
+            // A common centerline must stay between the incoming arms.
+            for (int i = 0; i < vertical.Length; i++)
+                vertical[i].X1.Should().BeInRange(expectedVertical[i].X1 + Math.Min(0, dx) - .002,
+                    expectedVertical[i].X1 + Math.Max(0, dx) + .002);
+            for (int i = 0; i < horizontal.Length; i++)
+                horizontal[i].Y1.Should().BeInRange(expectedHorizontal[i].Y1 - Math.Max(0, dy) - .002,
+                    expectedHorizontal[i].Y1 - Math.Min(0, dy) + .002);
+            moved.Text.Should().Equal(control.Text);
+        }
+    }
+
+    [Theory]
+    [InlineData(BorderStyle.Double)]
+    [InlineData(BorderStyle.Triple)]
+    [InlineData(BorderStyle.ThinThickSmallGap)]
+    public void ThinOffsetRailsKeepTheirIncomingCenterlines(BorderStyle style)
+    {
+        foreach (var reverse in new[] { false, true })
+        {
+            var control = Render(style, 0, 0, reverse: reverse, railWidth: .125);
+            var moved = Render(style, .25, -.25, reverse: reverse, mode: "oneClosed", railWidth: .125);
+            var vertical = moved.Junction.Where(line => line.X1 == line.X2).ToArray();
+            var horizontal = moved.Junction.Where(line => line.Y1 == line.Y2).ToArray();
+            var originalVertical = control.Junction.Where(line => line.X1 == line.X2).ToArray();
+            var originalHorizontal = control.Junction.Where(line => line.Y1 == line.Y2).ToArray();
+            // With nonoverlapping bands a midpoint would leave a gap where the
+            // tile meets the cell rail. The existing arm-specific geometry wins.
+            for (int i = 0; i < 4; i++)
+            {
+                vertical[i].X1.Should().BeApproximately(originalVertical[i].X1 + (i < 2 ? .25 : 0), .002);
+                var movedHorizontal = reverse ? i % 2 == 0 : i % 2 == 1;
+                horizontal[i].Y1.Should().BeApproximately(originalHorizontal[i].Y1 + (movedHorizontal ? .25 : 0), .002);
+            }
+        }
+    }
+
     static void AssertMoved(Result control, Result actual, double dx, double dy)
     {
         actual.Text.Should().Equal(control.Text);
@@ -92,7 +154,7 @@ public class ClosedRailJunctionPlacementTests : IDisposable
         }
     }
 
-    static Result Render(BorderStyle style, double dx, double dy, bool reverse = false, string mode = "translate")
+    static Result Render(BorderStyle style, double dx, double dy, bool reverse = false, string mode = "translate", double railWidth = 2)
     {
         var document = new Document();
         document.Styles.Normal.Font.Name = "Arial";
@@ -108,7 +170,7 @@ public class ClosedRailJunctionPlacementTests : IDisposable
             {
                 var closed = (row != col) != reverse;
                 added[col].Borders.Style = closed ? style : BorderStyle.Single;
-                added[col].Borders.Width = Unit.FromPoint(closed ? 2 : 1);
+                added[col].Borders.Width = Unit.FromPoint(closed ? railWidth : railWidth / 2);
                 added[col].AddParagraph($"R{row}C{col}");
             }
         }
@@ -126,7 +188,9 @@ public class ClosedRailJunctionPlacementTests : IDisposable
                 rect = new XRect(rect.X + (right ? dx : 0), rect.Y + (bottom ? dy : 0),
                     rect.Width + (right ? -dx : dx), rect.Height + (bottom ? -dy : dy));
             }
-            else if (mode != "one" || cell.Row!.Index == 0 && cell.Column!.Index == 1)
+            else if (mode == "oneClosed"
+                ? cell.Row!.Index == 0 && ((cell.Row.Index != cell.Column!.Index) != reverse)
+                : mode != "one" || cell.Row!.Index == 0 && cell.Column!.Index == 1)
                 rect = new XRect(rect.X + dx, rect.Y + dy, rect.Width, rect.Height);
             return new TableCellPlacement(PaintRect: rect, ContentRect: context.GridRect);
         };

@@ -1227,32 +1227,50 @@ namespace MigraDoc.Rendering
             // junction's extended strokes from repainting them outside it.
             var state = _gfx.Save();
             _gfx.IntersectClip(bounds);
+            // Normalize overlapping arms to a common centerline, as the
+            // middle rail already does. Keep each arm's position when moving
+            // to the midpoint could detach a thin rail from its incoming band.
+            var alignOuterRails = Enumerable.Range(0, last + 1).All(index =>
+                Math.Abs(north.Positions[index] - south.Positions[index]) <
+                    Math.Min(north.Widths[index], south.Widths[index]) &&
+                Math.Abs(west.Positions[index] - east.Positions[index]) <
+                    Math.Min(west.Widths[index], east.Widths[index]));
+            var verticalPositions = Enumerable.Range(0, last + 1)
+                .Select(index => (north.Positions[index] + south.Positions[index]) / 2).ToArray();
+            var horizontalPositions = Enumerable.Range(0, last + 1)
+                .Select(index => (west.Positions[index] + east.Positions[index]) / 2).ToArray();
 
             // The outer rails turn around the four cells.  An odd profile has
             // a middle rail, which continues through both directions.
-            DrawJunctionCorner(north, 0, west, 0, x0, y0, true, true);
-            DrawJunctionCorner(north, last, east, 0, x1, y0, false, true);
-            DrawJunctionCorner(south, 0, west, last, x0, y1, true, false);
-            DrawJunctionCorner(south, last, east, last, x1, y1, false, false);
+            DrawJunctionCorner(north, 0, west, 0, x0, y0, true, true,
+                alignOuterRails ? verticalPositions[0] : north.Positions[0],
+                alignOuterRails ? horizontalPositions[0] : west.Positions[0]);
+            DrawJunctionCorner(north, last, east, 0, x1, y0, false, true,
+                alignOuterRails ? verticalPositions[last] : north.Positions[last],
+                alignOuterRails ? horizontalPositions[0] : east.Positions[0]);
+            DrawJunctionCorner(south, 0, west, last, x0, y1, true, false,
+                alignOuterRails ? verticalPositions[0] : south.Positions[0],
+                alignOuterRails ? horizontalPositions[last] : west.Positions[last]);
+            DrawJunctionCorner(south, last, east, last, x1, y1, false, false,
+                alignOuterRails ? verticalPositions[last] : south.Positions[last],
+                alignOuterRails ? horizontalPositions[last] : east.Positions[last]);
             if (last == 2)
             {
                 var vertical = new XPen(north.Pen.Color, north.Widths[1]);
                 var horizontal = new XPen(west.Pen.Color, west.Widths[1]);
-                DrawCompoundRail(vertical, (north.Positions[1] + south.Positions[1]) / 2,
-                    y0 - stroke, (north.Positions[1] + south.Positions[1]) / 2, y1 + stroke);
+                DrawCompoundRail(vertical, verticalPositions[1],
+                    y0 - stroke, verticalPositions[1], y1 + stroke);
                 DrawCompoundRail(horizontal, x0 - stroke,
-                    (west.Positions[1] + east.Positions[1]) / 2, x1 + stroke,
-                    (west.Positions[1] + east.Positions[1]) / 2);
+                    horizontalPositions[1], x1 + stroke,
+                    horizontalPositions[1]);
             }
             _gfx.Restore(state);
         }
 
         void DrawJunctionCorner(JunctionArm vertical, int verticalIndex,
             JunctionArm horizontal, int horizontalIndex, double xBoundary, double yBoundary,
-            bool left, bool top)
+            bool left, bool top, double x, double y)
         {
-            var x = vertical.Positions[verticalIndex];
-            var y = horizontal.Positions[horizontalIndex];
             var verticalPen = new XPen(vertical.Pen.Color, vertical.Widths[verticalIndex]);
             var horizontalPen = new XPen(horizontal.Pen.Color, horizontal.Widths[horizontalIndex]);
             DrawCompoundRail(verticalPen, x, top ? yBoundary - verticalPen.Width : y - horizontalPen.Width / 2,
