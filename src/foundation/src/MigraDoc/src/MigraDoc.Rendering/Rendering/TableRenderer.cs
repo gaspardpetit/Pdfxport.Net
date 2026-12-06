@@ -1067,6 +1067,7 @@ namespace MigraDoc.Rendering
             public double[] Positions { get; init; } = null!;
             public double[] Widths { get; init; } = null!;
             public double BorderWidth { get; init; }
+            public bool OwnsClosedRail { get; init; }
         }
 
         JunctionArm? GetJunctionArm(Cell cell, BorderType side)
@@ -1121,6 +1122,23 @@ namespace MigraDoc.Rendering
                     renderer.GetWidth(BorderType.Bottom).Point) - borderWidth / 2;
             else if (side == BorderType.Bottom)
                 start = HorizontalBoundaryCenter(cell, side, inner, borderWidth) - borderWidth / 2;
+            var ownsClosedRail = descriptor.Kind == BorderDrawingKind.Rails &&
+                TryGetClosedCellRailPen(cell, out var closedPen, out var closedStyle) &&
+                closedPen != null && closedStyle == style && closedPen.Width == pen.Width;
+            if (ownsClosedRail)
+            {
+                // Match the rectangle used by the closed-cell painter, including
+                // caller placement overrides, rather than the unadjusted grid.
+                var closed = GetClosedCellInnerRect(cell, borderWidth);
+                start = side switch
+                {
+                    BorderType.Left => closed.X.Point - borderWidth,
+                    BorderType.Top => closed.Y.Point - borderWidth,
+                    BorderType.Right => closed.X.Point + closed.Width.Point,
+                    BorderType.Bottom => closed.Y.Point + closed.Height.Point,
+                    _ => start
+                };
+            }
             var positions = new double[widths.Length];
             var offset = 0.0;
             for (var index = 0; index < widths.Length; index++)
@@ -1129,7 +1147,7 @@ namespace MigraDoc.Rendering
                 offset += widths[index] + gap;
             }
             return new JunctionArm { Style = style, Pen = pen, Positions = positions,
-                Widths = widths, BorderWidth = borderWidth };
+                Widths = widths, BorderWidth = borderWidth, OwnsClosedRail = ownsClosedRail };
         }
 
         JunctionArm? SelectJunctionArm(Cell first, BorderType firstSide,
@@ -1139,6 +1157,8 @@ namespace MigraDoc.Rendering
             var b = GetJunctionArm(second, secondSide);
             if (a == null) return b;
             if (b == null) return a;
+            if (a.BorderWidth == b.BorderWidth && a.OwnsClosedRail != b.OwnsClosedRail)
+                return a.OwnsClosedRail ? a : b;
             return b.BorderWidth >= a.BorderWidth ? b : a;
         }
 
