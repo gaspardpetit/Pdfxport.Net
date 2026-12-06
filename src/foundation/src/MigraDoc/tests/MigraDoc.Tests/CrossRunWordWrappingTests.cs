@@ -93,6 +93,52 @@ namespace MigraDoc.Tests
         }
 
         [Theory]
+        [InlineData("(", false, false)]
+        [InlineData("[", false, false)]
+        [InlineData("{", false, false)]
+        [InlineData("\u201c", false, false)]
+        [InlineData("\u00ab", false, false)]
+        [InlineData("([", false, false)]
+        [InlineData("([", true, false)]
+        [InlineData("(", false, true)]
+        [InlineData("\u201c", false, true)]
+        public void OpeningPunctuationAcrossRunsStaysWithTheWord(string punctuation, bool splitMarks, bool explicitBreak)
+        {
+            using var measure = XGraphics.CreateMeasureContext(new XSize(200, 200),
+                XGraphicsUnit.Point, XPageDirection.Downwards);
+            var font = new XFont("Arial", 12);
+            var width = measure.MeasureString("Lead " + punctuation, font).Width +
+                measure.MeasureString("Word", font).Width / 2;
+            var document = CreateDocument(width);
+            var paragraph = document.LastSection.AddParagraph("Lead ");
+            if (splitMarks)
+                foreach (var mark in punctuation) paragraph.AddFormattedText(mark.ToString()).Color = Colors.Red;
+            else
+                paragraph.AddFormattedText(punctuation).Color = Colors.Red;
+            if (explicitBreak) paragraph.AddText("\u200b");
+            paragraph.AddFormattedText("Word").Color = Colors.Blue;
+            var renderer = new PdfDocumentRenderer { Document = document };
+            renderer.RenderDocument();
+            using var pdf = renderer.PdfDocument;
+            var stream = PdfFileHelper.GetPageContentStreamEnumerator(pdf, 0);
+            stream.Text.MoveAndGetNext(info => info.Text == "Lead", true, out var lead).Should().BeTrue();
+            stream.Text.MoveAndGetNext(_ => true, true, out var opening).Should().BeTrue();
+            stream.Text.MoveAndGetNext(info => info.Text == "Word", true, out var word).Should().BeTrue();
+            if (explicitBreak)
+            {
+                opening!.Y.Should().BeApproximately(lead!.Y, .01);
+                word!.Y.Should().BeLessThan(opening.Y,
+                    "an explicit zero-width break still permits separation after an opening mark");
+            }
+            else
+            {
+                opening!.Y.Should().BeLessThan(lead!.Y,
+                    "a formatting boundary must not leave an opening mark at the end of the previous line");
+                word!.Y.Should().BeApproximately(opening.Y, .01);
+            }
+        }
+
+        [Theory]
         [InlineData(0x4E00, false)]
         [InlineData(0x20000, false)]
         [InlineData(0x30000, false)]
