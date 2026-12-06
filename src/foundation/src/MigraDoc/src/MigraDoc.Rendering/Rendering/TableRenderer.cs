@@ -1223,6 +1223,10 @@ namespace MigraDoc.Rendering
             var x1 = bounds.Right;
             var y0 = bounds.Y;
             var y1 = bounds.Bottom;
+            // The cell rails are excluded only inside this tile. Keep the
+            // junction's extended strokes from repainting them outside it.
+            var state = _gfx.Save();
+            _gfx.IntersectClip(bounds);
 
             // The outer rails turn around the four cells.  An odd profile has
             // a middle rail, which continues through both directions.
@@ -1240,6 +1244,7 @@ namespace MigraDoc.Rendering
                     (west.Positions[1] + east.Positions[1]) / 2, x1 + stroke,
                     (west.Positions[1] + east.Positions[1]) / 2);
             }
+            _gfx.Restore(state);
         }
 
         void DrawJunctionCorner(JunctionArm vertical, int verticalIndex,
