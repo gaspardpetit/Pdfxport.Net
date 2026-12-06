@@ -2646,7 +2646,10 @@ namespace MigraDoc.Rendering
                                !IsBlankOrSoftHyphen(text) && !text.Content.Contains(' ') &&
                                !text.HasExplicitBreakBefore &&
                                (IsJoinedWordCharacter(lastText, true) && IsJoinedWordCharacter(text.Content, false) ||
-                                IsClosingPunctuationToken(text.Content)))
+                                IsClosingPunctuationToken(text.Content) ||
+                                IsOpeningPunctuation(lastText[^1]) &&
+                                    (IsJoinedWordCharacter(text.Content, false) ||
+                                     IsOpeningPunctuation(text.Content[0]))))
                         {
                             joined = true;
                             _currentLeaf = next;
@@ -2777,6 +2780,10 @@ namespace MigraDoc.Rendering
         }
 
         XUnitPt _savedWordWidth = 0;
+
+        static bool IsOpeningPunctuation(char character) =>
+            char.GetUnicodeCategory(character) is System.Globalization.UnicodeCategory.OpenPunctuation or
+                System.Globalization.UnicodeCategory.InitialQuotePunctuation;
 
         static bool IsClosingPunctuationToken(string word)
         {
