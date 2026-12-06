@@ -450,6 +450,9 @@ namespace MigraDoc.Rendering
         /// <returns>The required header, null if none exists to render.</returns>
         internal FormattedHeaderFooter? GetFormattedHeader(int page)
         {
+            // Section parity padding pages have no field information or story.
+            if (IsEmptyPage(page))
+                return null;
             var fieldInfos = _pageFieldInfos[page];
             int logicalPage = fieldInfos.DisplayPageNr;
 
@@ -482,6 +485,9 @@ namespace MigraDoc.Rendering
         /// <returns>The required footer, null if none exists to render.</returns>
         internal FormattedHeaderFooter? GetFormattedFooter(int page)
         {
+            // Section parity padding pages have no field information or story.
+            if (IsEmptyPage(page))
+                return null;
             var fieldInfos = _pageFieldInfos[page];
             int logicalPage = fieldInfos.DisplayPageNr;
 
