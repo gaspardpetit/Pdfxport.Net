@@ -2645,7 +2645,8 @@ namespace MigraDoc.Rendering
                         while (next?.Current is Text text && text.Content.Length > 0 &&
                                !IsBlankOrSoftHyphen(text) && !text.Content.Contains(' ') &&
                                !text.HasExplicitBreakBefore &&
-                               IsJoinedWordCharacter(lastText, true) && IsJoinedWordCharacter(text.Content, false))
+                               (IsJoinedWordCharacter(lastText, true) && IsJoinedWordCharacter(text.Content, false) ||
+                                IsClosingPunctuationToken(text.Content)))
                         {
                             joined = true;
                             _currentLeaf = next;
@@ -2776,6 +2777,23 @@ namespace MigraDoc.Rendering
         }
 
         XUnitPt _savedWordWidth = 0;
+
+        static bool IsClosingPunctuationToken(string word)
+        {
+            if (word.Length == 0)
+                return false;
+            foreach (var character in word)
+            {
+                if (character is '.' or ',' or ';' or ':' or '!' or '?' or '%' or
+                    '"' or '\u2019' or '\u201d' or '\u2026')
+                    continue;
+                if (char.GetUnicodeCategory(character) is not
+                    (System.Globalization.UnicodeCategory.ClosePunctuation or
+                     System.Globalization.UnicodeCategory.FinalQuotePunctuation))
+                    return false;
+            }
+            return true;
+        }
 
         static bool IsJoinedWordCharacter(string text, bool atEnd)
         {

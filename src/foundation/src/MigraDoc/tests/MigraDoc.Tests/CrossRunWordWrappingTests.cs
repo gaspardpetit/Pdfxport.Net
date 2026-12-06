@@ -50,6 +50,49 @@ namespace MigraDoc.Tests
         }
 
         [Theory]
+        [InlineData(")", false)]
+        [InlineData(")", true)]
+        [InlineData("]", false)]
+        [InlineData("]", true)]
+        [InlineData("}", false)]
+        [InlineData("}", true)]
+        [InlineData(".", false)]
+        [InlineData(".", true)]
+        [InlineData("?!", false)]
+        [InlineData("?!", true)]
+        [InlineData("\u201d", false)]
+        [InlineData("\u201d", true)]
+        public void ClosingPunctuationAcrossRunsStaysWithTheWord(string punctuation, bool hanging)
+        {
+            using var measure = XGraphics.CreateMeasureContext(new XSize(200, 200),
+                XGraphicsUnit.Point, XPageDirection.Downwards);
+            var font = new XFont("Arial", 12);
+            var width = measure.MeasureString("Lead Word", font).Width +
+                measure.MeasureString(punctuation, font).Width / 2;
+            var document = CreateDocument(width);
+            var paragraph = document.LastSection.AddParagraph("Lead ");
+            paragraph.AddFormattedText("Word").Color = Colors.Blue;
+            paragraph.AddFormattedText(punctuation).Color = Colors.Red;
+            var renderer = new PdfDocumentRenderer { Document = document };
+            if (hanging)
+                renderer.DocumentRenderer.LineEndOverhang = (_, text, _) =>
+                    text == punctuation ? measure.MeasureString(punctuation, font).Width : 0;
+            renderer.RenderDocument();
+            using var pdf = renderer.PdfDocument;
+            var stream = PdfFileHelper.GetPageContentStreamEnumerator(pdf, 0);
+            stream.Text.MoveAndGetNext(info => info.Text == "Lead", true, out var lead).Should().BeTrue();
+            stream.Text.MoveAndGetNext(info => info.Text == "Word", true, out var word).Should().BeTrue();
+            stream.Text.MoveAndGetNext(_ => true, true, out var closing).Should().BeTrue();
+            if (hanging)
+                word!.Y.Should().BeApproximately(lead!.Y, .01,
+                    "an explicit hanging allowance still permits punctuation beyond the line edge");
+            else
+                word!.Y.Should().BeLessThan(lead!.Y,
+                    "formatting boundaries must not split a word from its closing punctuation");
+            closing!.Y.Should().BeApproximately(word.Y, .01);
+        }
+
+        [Theory]
         [InlineData(0x4E00, false)]
         [InlineData(0x20000, false)]
         [InlineData(0x30000, false)]
