@@ -200,8 +200,8 @@ namespace MigraDoc.DocumentObjectModel.Visitors
                 var bottomBorderCell = cell.Table[cellRowIndex + cellMergeDown, cellColIndex];
                 if (bottomBorderCell.Values.Borders != null && bottomBorderCell.Values.Borders.Values.Bottom != null)
                     borders.Bottom = bottomBorderCell.Values.Borders.Values.Bottom.Clone();
-                else
-                    borders.Values.Bottom = null;
+                // With no explicit terminal border, retain the merged cell's
+                // own bottom border, just as for a horizontal merge's right edge.
             }
 
             // For BorderTypes Top, Right, Bottom and Left update the width with the neighbors touching border where required.
