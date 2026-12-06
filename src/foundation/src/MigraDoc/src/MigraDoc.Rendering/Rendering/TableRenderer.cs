@@ -2544,7 +2544,28 @@ namespace MigraDoc.Rendering
         XUnitPt CalcBoundaryBand(Cell cell)
         {
             if (_table.CellSpacing.Point == 0)
-                return CalcBottomBorderWidth(cell);
+            {
+                var band = CalcBottomBorderWidth(cell);
+                var followingRow = cell.Row!.Index + cell.MergeDown + 1;
+                if (followingRow < _table.Rows.Count)
+                {
+                    // A wide cell's effective bottom compares only one lower
+                    // neighbor. Reserve every top edge that touches its span.
+                    Cell? previous = null;
+                    var firstColumn = cell.Column!.Index;
+                    for (var column = firstColumn; column <= firstColumn + cell.MergeRight; column++)
+                    {
+                        var neighbor = _mergedCells.GetCoveringCell(_table[followingRow, column]);
+                        if (neighbor == null || neighbor == previous || neighbor.Row!.Index != followingRow)
+                            continue;
+                        previous = neighbor;
+                        var next = new BordersRenderer(
+                            _mergedCells.GetEffectiveBordersPdf(neighbor, _lastHeaderRow), _gfx);
+                        band = Math.Max(band, next.GetWidth(BorderType.Top));
+                    }
+                }
+                return band;
+            }
             var borders = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
             return borders.GetWidth(BorderType.Top) + borders.GetWidth(BorderType.Bottom) +
                 2 * _table.CellSpacing.Point;
