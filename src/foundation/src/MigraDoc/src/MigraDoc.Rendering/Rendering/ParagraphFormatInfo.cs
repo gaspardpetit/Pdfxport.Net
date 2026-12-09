@@ -25,6 +25,11 @@ namespace MigraDoc.Rendering
 
         public XUnitPt InherentLineSpace;
 
+        // Natural text metrics can come from different faces on the same line.
+        // Keep these separate from image, list-symbol and script envelopes.
+        public double TextAscent;
+        public double TextDescent;
+
         // Natural run envelope in points, accumulated even before the first shifted run.
         // HasBaselineShift keeps the existing unshifted layout path unchanged.
         public double ShiftedAscent;
