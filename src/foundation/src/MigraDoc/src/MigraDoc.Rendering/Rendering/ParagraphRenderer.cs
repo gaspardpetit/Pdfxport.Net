@@ -2817,6 +2817,10 @@ namespace MigraDoc.Rendering
             if (codePoint is >= 0x2E80 and <= 0x9FFF or >= 0xAC00 and <= 0xD7FF or
                 >= 0xF900 and <= 0xFAFF or >= 0x20000 and <= 0x3FFFF)
                 return false;
+            // Apostrophes inside a word do not become break opportunities
+            // merely because character formatting starts or ends beside them.
+            if (codePoint is 0x27 or 0x2019)
+                return true;
             // Preserve a surrogate pair split across runs; classify complete pairs as code points.
             if (codePoint is >= 0xD800 and <= 0xDFFF)
                 return true;
