@@ -2645,11 +2645,7 @@ namespace MigraDoc.Rendering
                         while (next?.Current is Text text && text.Content.Length > 0 &&
                                !IsBlankOrSoftHyphen(text) && !text.Content.Contains(' ') &&
                                !text.HasExplicitBreakBefore &&
-                               (IsJoinedWordCharacter(lastText, true) && IsJoinedWordCharacter(text.Content, false) ||
-                                IsClosingPunctuationToken(text.Content) ||
-                                IsOpeningPunctuation(lastText[^1]) &&
-                                    (IsJoinedWordCharacter(text.Content, false) ||
-                                     IsOpeningPunctuation(text.Content[0]))))
+                               JoinsWordAcrossRuns(lastText, text.Content))
                         {
                             joined = true;
                             _currentLeaf = next;
@@ -2780,6 +2776,14 @@ namespace MigraDoc.Rendering
         }
 
         XUnitPt _savedWordWidth = 0;
+
+        // Admission and contraction caps must measure the same word unit,
+        // including attached punctuation across formatting boundaries.
+        static bool JoinsWordAcrossRuns(string previous, string current) =>
+            IsJoinedWordCharacter(previous, true) && IsJoinedWordCharacter(current, false) ||
+            IsClosingPunctuationToken(current) ||
+            IsOpeningPunctuation(previous[^1]) &&
+                (IsJoinedWordCharacter(current, false) || IsOpeningPunctuation(current[0]));
 
         static bool IsOpeningPunctuation(char character) =>
             char.GetUnicodeCategory(character) is System.Globalization.UnicodeCategory.OpenPunctuation or
@@ -3065,7 +3069,7 @@ namespace MigraDoc.Rendering
                 previous.Current is Text { Content.Length: > 0 } prior &&
                 !text.HasExplicitBreakBefore && !IsBlankOrSoftHyphen(text) &&
                 !IsBlankOrSoftHyphen(prior) && !text.Content.Contains(' ') && !prior.Content.Contains(' ') &&
-                IsJoinedWordCharacter(prior.Content, true) && IsJoinedWordCharacter(text.Content, false);
+                JoinsWordAcrossRuns(prior.Content, text.Content);
         }
 
         bool TryMoveToSecondary(XUnitPt width)

@@ -157,6 +157,68 @@ public class WordSpaceContractionCapTests : IDisposable
         using var gfx = XGraphics.CreateMeasureContext(new XSize(300, 300), XGraphicsUnit.Point, XPageDirection.Downwards);
         return gfx.MeasureString(text, new XFont("Arial", size)).Width;
     }
+    [Theory]
+    [InlineData("close", false, false)]
+    [InlineData("close", false, true)]
+    [InlineData("close", true, false)]
+    [InlineData("close", true, true)]
+    [InlineData("open", false, false)]
+    [InlineData("open", false, true)]
+    [InlineData("open", true, false)]
+    [InlineData("open", true, true)]
+    [InlineData("both", false, false)]
+    [InlineData("both", false, true)]
+    [InlineData("both", true, false)]
+    [InlineData("both", true, true)]
+    public void PunctuationRunBoundariesDoNotChangeTheWordCap(string punctuation, bool final, bool legacy)
+    {
+        var whole = RenderPunctuation(punctuation, final, legacy, false);
+        var split = RenderPunctuation(punctuation, final, legacy, true);
+        var expected = whole.Words.Single(w => w.Text.Contains("Bravo"));
+        expected.Y.Should().BeApproximately(whole.Words.Single(w => w.Text == "Alpha").Y, .01);
+        foreach (var word in split.Words.Where(w => w.Text is "Bravo" or "(" or ")"))
+            word.Y.Should().BeApproximately(expected.Y, .01,
+                "one punctuation-attached fit unit must use one contraction cap across formatting runs");
+    }
+
+    static Result RenderPunctuation(string punctuation, bool final, bool legacy, bool split)
+    {
+        var open = punctuation is "open" or "both" ? "(" : "";
+        var close = punctuation is "close" or "both" ? ")" : "";
+        var token = open + "Bravo" + close;
+        var document = new Document();
+        document.Styles.Normal.Font.Name = "Arial";
+        document.Styles.Normal.Font.Size = 12;
+        var section = document.AddSection();
+        section.PageSetup.LeftMargin = section.PageSetup.RightMargin = Unit.FromPoint(20);
+        section.PageSetup.PageWidth = Unit.FromPoint(40 + Width("Alpha " + token) - Width(token) * .025);
+        var paragraph = section.AddParagraph("Alpha ");
+        paragraph.Format.Alignment = ParagraphAlignment.Justify;
+        if (split)
+        {
+            if (open.Length > 0) paragraph.AddFormattedText(open).Color = Colors.Red;
+            paragraph.AddFormattedText("Bravo").Color = Colors.Blue;
+            if (close.Length > 0) paragraph.AddFormattedText(close).Color = Colors.Red;
+        }
+        else paragraph.AddText(token);
+        if (!final) paragraph.AddText(" Tail");
+        var renderer = new PdfDocumentRenderer { Document = document };
+        renderer.DocumentRenderer.JustifiedSpaceShrinkFactorForParagraph = _ => .5;
+        renderer.DocumentRenderer.JustifiedNonterminalSpaceShrinkFactorForParagraph = _ => .5;
+        if (legacy)
+        {
+            renderer.DocumentRenderer.JustifiedTerminalWordOverrunLimitForParagraph = _ => (.04, 0);
+            renderer.DocumentRenderer.JustifiedNonterminalWordOverrunLimitForParagraph = _ => (.04, 0);
+        }
+        else renderer.DocumentRenderer.JustifiedWordAndSpaceOverrunFractionForParagraph = _ => .04;
+        renderer.RenderDocument();
+        using var pdf = renderer.PdfDocument;
+        var enumerator = PdfFileHelper.GetPageContentStreamEnumerator(pdf, 0).Text;
+        var words = new List<Word>();
+        while (enumerator.MoveAndGetNext(true, out var text)) words.Add(new Word(text!.Text, text.X, text.Y));
+        return new Result(words);
+    }
+
     static Result Render(double? fraction, bool split = false, bool mixedFont = false, bool final = false,
         double? legacy = null, Func<int, double?>? line = null, double blankScale = 1, double blankSpacing = 0,
         bool wrappedPrefix = false, bool twoBlanks = false, bool ignoredBlanks = false, bool tabs = false, bool hyphen = false, bool enableShrink = true,
