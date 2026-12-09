@@ -139,6 +139,52 @@ namespace MigraDoc.Tests
         }
 
         [Theory]
+        [InlineData("'", 0, false)]
+        [InlineData("'", 1, false)]
+        [InlineData("'", 2, false)]
+        [InlineData("\u2019", 0, false)]
+        [InlineData("\u2019", 1, false)]
+        [InlineData("\u2019", 2, false)]
+        [InlineData("'", 1, true)]
+        [InlineData("\u2019", 1, true)]
+        public void ApostrophesDoNotCreateRunBoundaryBreaks(string apostrophe, int split, bool explicitBreak)
+        {
+            using var measure = XGraphics.CreateMeasureContext(new XSize(200, 200),
+                XGraphicsUnit.Point, XPageDirection.Downwards);
+            var font = new XFont("Arial", 12);
+            var width = measure.MeasureString("Lead can" + apostrophe, font).Width +
+                measure.MeasureString("t", font).Width / 2;
+            var document = CreateDocument(width);
+            var paragraph = document.LastSection.AddParagraph("Lead ");
+            var fragments = split == 0 ? new[] { "can", apostrophe, "t" } :
+                split == 1 ? new[] { "can" + apostrophe, "t" } : new[] { "can", apostrophe + "t" };
+            for (int i = 0; i < fragments.Length; i++)
+            {
+                if (explicitBreak && i == 1) paragraph.AddText("\u200b");
+                paragraph.AddFormattedText(fragments[i]).Color = i % 2 == 0 ? Colors.Blue : Colors.Red;
+            }
+            var renderer = new PdfDocumentRenderer { Document = document };
+            renderer.RenderDocument();
+            using var pdf = renderer.PdfDocument;
+            var stream = PdfFileHelper.GetPageContentStreamEnumerator(pdf, 0);
+            stream.Text.MoveAndGetNext(info => info.Text == "Lead", true, out var lead).Should().BeTrue();
+            var positions = new List<double>();
+            while (stream.Text.MoveAndGetNext(true, out var part)) positions.Add(part!.Y);
+            positions.Should().HaveCount(fragments.Length);
+            if (explicitBreak)
+            {
+                positions[0].Should().BeApproximately(lead!.Y, .01);
+                positions[1].Should().BeLessThan(positions[0]);
+            }
+            else
+            {
+                positions[0].Should().BeLessThan(lead!.Y,
+                    "a formatting boundary inside an apostrophe-bearing word must not create a line break");
+                positions.Should().OnlyContain(y => Math.Abs(y - positions[0]) < .01);
+            }
+        }
+
+        [Theory]
         [InlineData(0x4E00, false)]
         [InlineData(0x20000, false)]
         [InlineData(0x30000, false)]
