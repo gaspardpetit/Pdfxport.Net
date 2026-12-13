@@ -90,4 +90,61 @@ public class InlineImageCommonDescentTests : IDisposable
                     info.LayoutInfo.ContentArea.Y.Point + info.LayoutInfo.ContentArea.Height.Point + .002);
         }
     }
+    [Theory]
+    [InlineData(LineSpacingRule.Single, 1, false)]
+    [InlineData(LineSpacingRule.Double, 2, false)]
+    [InlineData(LineSpacingRule.OnePtFive, 1.5, false)]
+    [InlineData(LineSpacingRule.Multiple, 1.2, false)]
+    [InlineData(LineSpacingRule.Multiple, .8, false)]
+    [InlineData(LineSpacingRule.Exactly, 1, false)]
+    [InlineData(LineSpacingRule.Double, 2, true)]
+    [InlineData(LineSpacingRule.Multiple, 1.2, true)]
+    public void ThreeRunPermutationsKeepTheSameAdvance(LineSpacingRule rule, double factor, bool minimumMetrics)
+    {
+        (double Height, double NextY, double ImageOffset) Render(string order)
+        {
+            var document = new Document();
+            document.Styles.Normal.Font.Name = "Arial";
+            var section = document.AddSection();
+            var paragraph = section.AddParagraph();
+            paragraph.Format.LineSpacingRule = rule;
+            paragraph.Format.LineSpacing = Unit.FromPoint(rule == LineSpacingRule.Exactly ? 20 : factor);
+            foreach (var item in order)
+            {
+                var run = paragraph.AddFormattedText("");
+                run.Font.Size = Unit.FromPoint(item == '0' ? 8 : item == '1' ? 24 : 40);
+                if (item == '0')
+                {
+                    var image = run.AddImage(Pixel);
+                    image.Width = Unit.FromPoint(10);
+                    image.Height = Unit.FromPoint(50);
+                }
+                else run.AddText("Text");
+            }
+            var following = section.AddParagraph("Following");
+            double? imageY = null;
+            var renderer = new PdfDocumentRenderer { Document = document };
+            renderer.DocumentRenderer.InlineImageOverlay = (_, _, _, y, _, _) => imageY = y;
+            if (minimumMetrics)
+                renderer.DocumentRenderer.MinimumLineMetricsForFont = (_, font) =>
+                    font.Size >= 40 ? (100, 40) : null;
+            renderer.RenderDocument();
+            using var pdf = renderer.PdfDocument;
+            var infos = renderer.DocumentRenderer.GetRenderInfoFromPage(1)!;
+            var box = infos.Single(i => ReferenceEquals(i.DocumentObject, paragraph)).LayoutInfo.ContentArea;
+            imageY.Should().NotBeNull();
+            return (box.Height.Point,
+                infos.Single(i => ReferenceEquals(i.DocumentObject, following)).LayoutInfo.ContentArea.Y.Point,
+                imageY!.Value - box.Y.Point);
+        }
+        var expected = Render("210");
+        foreach (var order in new[] { "012", "021", "102", "120", "201" })
+        {
+            var actual = Render(order);
+            actual.Height.Should().BeApproximately(expected.Height, .002, "run order {0}", order);
+            actual.NextY.Should().BeApproximately(expected.NextY, .002, "run order {0}", order);
+            actual.ImageOffset.Should().BeApproximately(expected.ImageOffset, .002, "run order {0}", order);
+        }
+    }
+
 }

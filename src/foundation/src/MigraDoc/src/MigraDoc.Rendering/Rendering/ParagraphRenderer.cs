@@ -4320,19 +4320,9 @@ namespace MigraDoc.Rendering
                 descent = Math.Max(descent, unshiftedDescent);
             }
 
-            if (!hasShift && lineSpacingRule != LineSpacingRule.Exactly && imageAscent > 0)
-            {
-                // The picture shares the common baseline, which may use a
-                // larger descent than the picture's own run font. Add only the
-                // missing envelope, preserving the spacing rule's existing gap.
-                var extra = Math.Max(0, imageAscent + unshiftedDescent - inherentLineSpace.Point);
-                inherentLineSpace += XUnitPt.FromPoint(extra);
-                lineHeight += XUnitPt.FromPoint(extra);
-            }
-
-            // Keep the spacing-rule result independent of earlier expanded envelopes.
-            // A later font can move the script reference baseline and shrink the
-            // required envelope, so the expanded maximum must not feed back here.
+            // Accumulate spacing-rule metrics before image or shifted expansion.
+            // Later runs can replace these maxima, so earlier envelope corrections
+            // must not feed back into the accumulated spacing result.
             var unshiftedHeight = lineHeight;
             var unshiftedInherentLineSpace = inherentLineSpace;
 
@@ -4364,6 +4354,16 @@ namespace MigraDoc.Rendering
                 unshiftedHeight = Math.Max(unshiftedHeight, XUnitPt.FromPoint(minimumMetrics.LineHeight));
                 unshiftedInherentLineSpace = Math.Max(unshiftedInherentLineSpace,
                     XUnitPt.FromPoint(minimumMetrics.InherentLineSpace));
+            }
+
+            if (!hasShift && lineSpacingRule != LineSpacingRule.Exactly && imageAscent > 0)
+            {
+                // The picture shares the common baseline, which may use a
+                // larger descent than the picture's own run font. Add only the
+                // missing envelope, preserving the spacing rule's existing gap.
+                var extra = Math.Max(0, imageAscent + unshiftedDescent - inherentLineSpace.Point);
+                inherentLineSpace += XUnitPt.FromPoint(extra);
+                lineHeight += XUnitPt.FromPoint(extra);
             }
 
             if (MaxElementHeight > 0)
