@@ -4232,6 +4232,15 @@ namespace MigraDoc.Rendering
             }
             var hasShift = _currentVerticalInfo.HasBaselineShift || shift != 0;
 
+            var textAscent = _currentVerticalInfo.TextAscent;
+            var textDescent = _currentVerticalInfo.TextDescent;
+            if (!isListSymbol && imageRenderInfo == null && !domFont.Subscript && !domFont.Superscript)
+            {
+                textAscent = Math.Max(textAscent, singleLineSpace.Point - rawDescent);
+                textDescent = Math.Max(textDescent, rawDescent);
+                singleLineSpace = Math.Max(singleLineSpace, XUnitPt.FromPoint(textAscent + textDescent));
+            }
+
             XUnitPt inherentLineSpace, lineHeight;
             if (lineSpacingRule == LineSpacingRule.Exactly)
             {
@@ -4351,6 +4360,8 @@ namespace MigraDoc.Rendering
 
             return new(lineHeight, descent, inherentLineSpace)
             {
+                TextAscent = textAscent,
+                TextDescent = textDescent,
                 ShiftedAscent = shiftedAscent,
                 ShiftedDescent = shiftedDescent,
                 HasBaselineShift = hasShift,
