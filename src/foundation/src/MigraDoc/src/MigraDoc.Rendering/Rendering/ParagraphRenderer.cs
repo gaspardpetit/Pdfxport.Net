@@ -4180,6 +4180,7 @@ namespace MigraDoc.Rendering
             }
             var imageRenderInfo = CurrentImageRenderInfo;
             XUnitPt imageHeight = XUnitPt.Zero;
+            var occupiesDescent = false;
             if (imageRenderInfo != null)
             {
                 imageHeight = _currentLeaf?.Current is Image image
@@ -4190,7 +4191,7 @@ namespace MigraDoc.Rendering
                     var effect = GetInlineImageEffectExtent(inlineImage);
                     imageHeight += effect.Top + effect.Bottom;
                 }
-                var occupiesDescent = IsImageOnlyParagraph ||
+                occupiesDescent = IsImageOnlyParagraph ||
                     _currentLeaf?.Current is Image descentImage &&
                     _documentRenderer.InlineImageOccupiesDescent?.Invoke(descentImage) == true;
                 singleLineSpace = occupiesDescent
@@ -4231,6 +4232,9 @@ namespace MigraDoc.Rendering
                 shiftedDescent = Math.Max(shiftedDescent, Math.Max(0, rawDescent - shift));
             }
             var hasShift = _currentVerticalInfo.HasBaselineShift || shift != 0;
+            var imageAscent = _currentVerticalInfo.InlineImageAscent;
+            if (imageRenderInfo != null && !occupiesDescent && !domFont.Subscript && !domFont.Superscript)
+                imageAscent = Math.Max(imageAscent, singleLineSpace.Point - rawDescent);
 
             var textAscent = _currentVerticalInfo.TextAscent;
             var textDescent = _currentVerticalInfo.TextDescent;
@@ -4316,9 +4320,9 @@ namespace MigraDoc.Rendering
                 descent = Math.Max(descent, unshiftedDescent);
             }
 
-            // Keep the spacing-rule result independent of earlier expanded envelopes.
-            // A later font can move the script reference baseline and shrink the
-            // required envelope, so the expanded maximum must not feed back here.
+            // Accumulate spacing-rule metrics before image or shifted expansion.
+            // Later runs can replace these maxima, so earlier envelope corrections
+            // must not feed back into the accumulated spacing result.
             var unshiftedHeight = lineHeight;
             var unshiftedInherentLineSpace = inherentLineSpace;
 
@@ -4352,6 +4356,16 @@ namespace MigraDoc.Rendering
                     XUnitPt.FromPoint(minimumMetrics.InherentLineSpace));
             }
 
+            if (!hasShift && lineSpacingRule != LineSpacingRule.Exactly && imageAscent > 0)
+            {
+                // The picture shares the common baseline, which may use a
+                // larger descent than the picture's own run font. Add only the
+                // missing envelope, preserving the spacing rule's existing gap.
+                var extra = Math.Max(0, imageAscent + unshiftedDescent - inherentLineSpace.Point);
+                inherentLineSpace += XUnitPt.FromPoint(extra);
+                lineHeight += XUnitPt.FromPoint(extra);
+            }
+
             if (MaxElementHeight > 0)
             {
                 lineHeight = Math.Min(lineHeight, MaxElementHeight - Tolerance);
@@ -4360,6 +4374,7 @@ namespace MigraDoc.Rendering
 
             return new(lineHeight, descent, inherentLineSpace)
             {
+                InlineImageAscent = imageAscent,
                 TextAscent = textAscent,
                 TextDescent = textDescent,
                 ShiftedAscent = shiftedAscent,

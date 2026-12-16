@@ -30,6 +30,9 @@ namespace MigraDoc.Rendering
         public double TextAscent;
         public double TextDescent;
 
+        // Ordinary inline images share the line's common text baseline.
+        public double InlineImageAscent;
+
         // Natural run envelope in points, accumulated even before the first shifted run.
         // HasBaselineShift keeps the existing unshifted layout path unchanged.
         public double ShiftedAscent;
