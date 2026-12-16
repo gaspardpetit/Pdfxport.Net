@@ -4202,7 +4202,8 @@ namespace MigraDoc.Rendering
             var domFont = CurrentDomFont;
             var shift = isListSymbol || !_documentRenderer.IncludeBaselineShiftInLineMetrics
                 ? 0 : domFont.BaselineShift.Point + GetScriptBaselineShift(domFont, font) + GetInlineImageBaselineShift();
-            var rawDescent = isListSymbol ? 0 : FontHandler.GetDescent(font).Point;
+            var fontDescent = FontHandler.GetDescent(font).Point;
+            var rawDescent = isListSymbol ? 0 : fontDescent;
             var unshiftedDescent = Math.Max(_currentVerticalInfo.UnshiftedDescent, rawDescent);
             var shiftedAscent = _currentVerticalInfo.ShiftedAscent;
             var shiftedDescent = _currentVerticalInfo.ShiftedDescent;
@@ -4228,7 +4229,9 @@ namespace MigraDoc.Rendering
             }
             else
             {
-                shiftedAscent = Math.Max(shiftedAscent, Math.Max(0, singleLineSpace.Point - rawDescent + shift));
+                // Ignoring a list symbol's descent must not turn that descent
+                // into ascent before the common text descent is added again.
+                shiftedAscent = Math.Max(shiftedAscent, Math.Max(0, singleLineSpace.Point - fontDescent + shift));
                 shiftedDescent = Math.Max(shiftedDescent, Math.Max(0, rawDescent - shift));
             }
             var hasShift = _currentVerticalInfo.HasBaselineShift || shift != 0;
