@@ -14,12 +14,16 @@ namespace MigraDoc.Rendering
     /// </summary>
     class BordersRenderer
     {
-        internal BordersRenderer(Borders borders, XGraphics gfx)
+        internal BordersRenderer(Borders borders, XGraphics gfx,
+            Func<BorderStyle, double, BorderRailProfile?>? railProfile = null)
         {
             Debug.Assert(borders.Document != null);
             _gfx = gfx;
             _borders = borders;
+            _railProfile = railProfile;
         }
+
+        readonly Func<BorderStyle, double, BorderRailProfile?>? _railProfile;
 
         Border? GetBorder(BorderType type)
             => _borders.GetBorder(type);
@@ -63,12 +67,18 @@ namespace MigraDoc.Rendering
             return style;
         }
 
-        internal XUnitPt GetWidth(BorderType type) =>
-            GetStrokeWidth(type) * BorderStyleDescriptor.For(GetStyle(type)).BandMultiplier;
-
-        static (double[] Widths, double Gap)? CompoundRails(BorderStyle style)
+        internal XUnitPt GetWidth(BorderType type)
         {
-            var rails = BorderStyleDescriptor.For(style).Rails;
+            var width = GetStrokeWidth(type);
+            var style = GetStyle(type);
+            var rails = BorderRailProfile.Resolve(style, width.Point, _railProfile);
+            return width * (rails.Count > 0 ? rails.BandMultiplier :
+                BorderStyleDescriptor.For(style).BandMultiplier);
+        }
+
+        (double[] Widths, double Gap)? CompoundRails(BorderStyle style, double strokeWidth)
+        {
+            var rails = BorderRailProfile.Resolve(style, strokeWidth, _railProfile);
             return rails.Count > 0 && style != BorderStyle.Double ? (rails.Widths, rails.Gap) : null;
         }
 
@@ -162,7 +172,7 @@ namespace MigraDoc.Rendering
 #endif
                     return;
                 }
-                if (CompoundRails(GetStyle(type)) is { } rails)
+                if (CompoundRails(GetStyle(type), pen.Width) is { } rails)
                 {
                     var position = left;
                     for (var rail = 0; rail < rails.Widths.Length; rail++)
@@ -246,7 +256,7 @@ namespace MigraDoc.Rendering
 #endif
                     return;
                 }
-                if (CompoundRails(GetStyle(type)) is { } rails)
+                if (CompoundRails(GetStyle(type), pen.Width) is { } rails)
                 {
                     var position = top;
                     for (var rail = 0; rail < rails.Widths.Length; rail++)

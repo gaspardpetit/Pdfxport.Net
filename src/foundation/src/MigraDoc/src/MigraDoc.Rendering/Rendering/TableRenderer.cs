@@ -213,7 +213,7 @@ namespace MigraDoc.Rendering
             var rightVisible = GetRightBorderSource(cell)?.Values.Visible != false;
             var bottomVisible = GetBottomBorderSource(cell)?.Values.Visible != false;
 
-            var bordersRenderer = new BordersRenderer(mergedBorders, _gfx);
+            var bordersRenderer = CreateBordersRenderer(mergedBorders, _gfx);
             XUnitPt bottomWidth = bordersRenderer.GetWidth(BorderType.Bottom);
             XUnitPt leftWidth = bordersRenderer.GetWidth(BorderType.Left);
             XUnitPt topWidth = bordersRenderer.GetWidth(BorderType.Top);
@@ -514,7 +514,7 @@ namespace MigraDoc.Rendering
 
         void RenderDiagonalBorders(Borders mergedBorders, Rectangle innerRect)
         {
-            var bordersRenderer = new BordersRenderer(mergedBorders, _gfx);
+            var bordersRenderer = CreateBordersRenderer(mergedBorders, _gfx);
             bordersRenderer.RenderDiagonally(BorderType.DiagonalDown, innerRect.X, innerRect.Y, innerRect.Width, innerRect.Height);
             bordersRenderer.RenderDiagonally(BorderType.DiagonalUp, innerRect.X, innerRect.Y, innerRect.Width, innerRect.Height);
         }
@@ -562,7 +562,7 @@ namespace MigraDoc.Rendering
 
         Rectangle GetInnerRect(XUnitPt startingHeight, Cell cell)
         {
-            var bordersRenderer = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
+            var bordersRenderer = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
             var formattedCell = _formattedCells[cell];
             XUnitPt width = formattedCell.InnerWidth;
 
@@ -643,6 +643,9 @@ namespace MigraDoc.Rendering
             RenderCells(renderedCells);
         }
 
+        BordersRenderer CreateBordersRenderer(Borders borders, XGraphics gfx)
+            => new(borders, gfx, _documentRenderer.TableCompoundBorderRailProfile);
+
         void RenderCells(IReadOnlyList<Cell> cells, IReadOnlyList<Cell>? followingCells = null)
         {
             _upcomingSolidTopBorders.Clear();
@@ -664,7 +667,7 @@ namespace MigraDoc.Rendering
                 TryGetThreeDimensionalGridPen(cells, out threeDimensionalPen);
             var centeredGridBand = uniformDoubleGrid ? gridPen!.Width * 3 :
                 uniformTripleGrid ? triplePen!.Width * 5 :
-                uniformCompoundGrid ? compoundPen!.Width * ClosedRailWidthMultiplier(compoundStyle) : 0;
+                uniformCompoundGrid ? compoundPen!.Width * ClosedRailWidthMultiplier(compoundStyle, compoundPen!.Width) : 0;
             var followingTopBorders = new HashSet<(int Boundary, int Start, int End, double LeftInset, double RightInset, double BorderWidth, double StrokeWidth, XColor Color, BorderStyle Style)>();
             var precedingBottomBorders = new HashSet<(int Boundary, int Start, int End, double LeftInset, double RightInset, double BorderWidth, double StrokeWidth, XColor Color, BorderStyle Style)>();
             var followingLeftBorders = new HashSet<(int Boundary, int Start, int End, double BottomInset, double BorderWidth, double StrokeWidth, XColor Color, BorderStyle Style)>();
@@ -673,7 +676,7 @@ namespace MigraDoc.Rendering
                 if (cell.RoundedCorner != RoundedCorner.None)
                     continue;
                 var innerRect = GetInnerRect(CalcStartingHeight(), cell);
-                var borders = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
+                var borders = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
                 var topPen = borders.GetPen(BorderType.Top);
                 var bottomPen = borders.GetPen(BorderType.Bottom);
                 var leftPen = borders.GetPen(BorderType.Left);
@@ -728,7 +731,7 @@ namespace MigraDoc.Rendering
             {
                 foreach (var cell in cells)
                     if (TryGetClosedCellRailPen(cell, out var pen, out var style))
-                        closedCells.Add((cell, style, pen!, pen!.Width * ClosedRailWidthMultiplier(style)));
+                        closedCells.Add((cell, style, pen!, pen!.Width * ClosedRailWidthMultiplier(style, pen!.Width)));
             }
             var closedByCell = closedCells.ToDictionary(item => item.Cell);
             var orderedClosed = closedCells.OrderBy(item => item.Band).ToArray();
@@ -740,7 +743,7 @@ namespace MigraDoc.Rendering
             foreach (var cell in followingCells ?? Array.Empty<Cell>())
                 if (TryGetClosedCellRailPen(cell, out var pen, out var style))
                     followingClosedMasks.AddRange(GetClosedRailMasks(cell, style, pen!,
-                        pen!.Width * ClosedRailWidthMultiplier(style)));
+                        pen!.Width * ClosedRailWidthMultiplier(style, pen!.Width)));
             var junctions = !independentEdges && !uniformDoubleGrid && !uniformTripleGrid && !uniformCompoundGrid
                 ? GetFourWayRailJunctions(cells)
                 : new List<(JunctionArm North, JunctionArm South, JunctionArm West, JunctionArm East)>();
@@ -803,8 +806,8 @@ namespace MigraDoc.Rendering
             style = BorderStyle.None;
             if (cell.RoundedCorner != RoundedCorner.None || _mergedCells.GetCoveringCell(cell) != cell)
                 return false;
-            var renderer = new BordersRenderer(cell.Borders, _gfx);
-            var effective = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
+            var renderer = CreateBordersRenderer(cell.Borders, _gfx);
+            var effective = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
             foreach (var side in new[] { BorderType.Top, BorderType.Right, BorderType.Bottom, BorderType.Left })
             {
                 var edgeStyle = renderer.GetStyle(side);
@@ -834,7 +837,7 @@ namespace MigraDoc.Rendering
                     (BorderStyleDescriptor.For(winningStyle).Kind != BorderDrawingKind.Rails ||
                      !AdjacentCellHasClosedRailProfile(cell, side, winningStyle, winningPen)) &&
                     effective.GetWidth(side).Point >=
-                    edgePen.Width * ClosedRailWidthMultiplier(edgeStyle))
+                    edgePen.Width * ClosedRailWidthMultiplier(edgeStyle, edgePen.Width))
                     return false;
                 pen ??= edgePen;
             }
@@ -855,7 +858,7 @@ namespace MigraDoc.Rendering
             if (neighbor.MergeRight != 0 || neighbor.MergeDown != 0 ||
                 neighbor.RoundedCorner != RoundedCorner.None)
                 return false;
-            var borders = new BordersRenderer(neighbor.Borders, _gfx);
+            var borders = CreateBordersRenderer(neighbor.Borders, _gfx);
             foreach (var edge in new[] { BorderType.Top, BorderType.Right, BorderType.Bottom, BorderType.Left })
             {
                 var edgePen = borders.GetPen(edge);
@@ -874,7 +877,7 @@ namespace MigraDoc.Rendering
                 return ResolveCellPlacement(cell, inner)?.PaintRect is { } spacedRect
                     ? FromXRect(spacedRect) : inner;
             var effectiveBorders = _mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow);
-            var effective = new BordersRenderer(effectiveBorders, _gfx);
+            var effective = CreateBordersRenderer(effectiveBorders, _gfx);
             var rightWidth = effective.GetWidth(BorderType.Right).Point;
             var bottomWidth = effective.GetWidth(BorderType.Bottom).Point;
             var topCenter = HorizontalBoundaryCenter(cell, BorderType.Top, inner, bottomWidth);
@@ -896,7 +899,7 @@ namespace MigraDoc.Rendering
             if (callback == null || cell.Row == null || cell.Column == null)
                 return null;
             var gridRect = GetInnerRect(CalcStartingHeight(), cell);
-            var borders = new BordersRenderer(cell.Borders, _gfx);
+            var borders = CreateBordersRenderer(cell.Borders, _gfx);
             var row = cell.Row.Index;
             var rowPitch = _bottomBorderMap.TryGetValue(row, out var rowStart) &&
                 _bottomBorderMap.TryGetValue(row + 1, out var rowEnd)
@@ -927,7 +930,7 @@ namespace MigraDoc.Rendering
         XRect[] GetClosedRailMasks(Cell cell, BorderStyle style, XPen pen, double band)
         {
             var inner = GetClosedCellInnerRect(cell, band);
-            var borders = new BordersRenderer(cell.Borders, _gfx);
+            var borders = CreateBordersRenderer(cell.Borders, _gfx);
             if (CompoundProfile(style) != null)
             {
                 var left = inner.X.Point - borders.GetWidth(BorderType.Left).Point;
@@ -982,7 +985,7 @@ namespace MigraDoc.Rendering
                         measuredAbove.Add(cellAbove))
                     {
                         var previous = _mergedCells.GetEffectiveBordersPdf(cellAbove, _lastHeaderRow);
-                        var width = new BordersRenderer(previous, _gfx).GetWidth(BorderType.Bottom).Point;
+                        var width = CreateBordersRenderer(previous, _gfx).GetWidth(BorderType.Bottom).Point;
                         widest = Math.Max(widest, width);
                         if (width > 0) narrowest = Math.Min(narrowest, width);
                     }
@@ -993,7 +996,7 @@ namespace MigraDoc.Rendering
                     if (cellBelow != null && cellBelow.Row!.Index == row && measuredBelow.Add(cellBelow))
                     {
                         var next = _mergedCells.GetEffectiveBordersPdf(cellBelow, _lastHeaderRow);
-                        var width = new BordersRenderer(next, _gfx).GetWidth(BorderType.Top).Point;
+                        var width = CreateBordersRenderer(next, _gfx).GetWidth(BorderType.Top).Point;
                         widest = Math.Max(widest, width);
                         if (width > 0) narrowest = Math.Min(narrowest, width);
                     }
@@ -1022,14 +1025,14 @@ namespace MigraDoc.Rendering
 
         void RenderClosedMultiRailCell(Cell cell, BorderStyle style, XPen pen, double band)
         {
-            if (CompoundProfile(style) is { } profile)
+            if (CompoundProfile(style, pen.Width) is { } profile)
             {
                 RenderClosedCompoundCell(cell, pen, profile, band);
                 return;
             }
             var inner = GetClosedCellInnerRect(cell, band);
             var effectiveBorders = _mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow);
-            var borders = new BordersRenderer(cell.Borders, _gfx);
+            var borders = CreateBordersRenderer(cell.Borders, _gfx);
             var half = XUnitPt.FromPoint(pen.Width / 2);
             var left = inner.X - half;
             var top = inner.Y - half;
@@ -1057,8 +1060,9 @@ namespace MigraDoc.Rendering
             RenderDiagonalBorders(effectiveBorders, inner);
         }
 
-        static double ClosedRailWidthMultiplier(BorderStyle style) =>
-            BorderStyleDescriptor.For(style).BandMultiplier;
+        double ClosedRailWidthMultiplier(BorderStyle style, double strokeWidth)
+            => BorderRailProfile.Resolve(style, strokeWidth,
+                _documentRenderer.TableCompoundBorderRailProfile).BandMultiplier;
 
         sealed class JunctionArm
         {
@@ -1075,7 +1079,7 @@ namespace MigraDoc.Rendering
             if (cell.RoundedCorner != RoundedCorner.None || cell.MergeRight != 0 || cell.MergeDown != 0 ||
                 cell.Borders.GetBorder(side)?.Values.Visible == false)
                 return null;
-            var renderer = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
+            var renderer = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
             var style = renderer.GetStyle(side);
             var pen = renderer.GetPen(side);
             if (pen == null)
@@ -1085,7 +1089,8 @@ namespace MigraDoc.Rendering
             var descriptor = BorderStyleDescriptor.For(style);
             if (descriptor.Kind == BorderDrawingKind.Rails)
             {
-                var profile = descriptor.Rails;
+                var profile = BorderRailProfile.Resolve(style, pen.Width,
+                    _documentRenderer.TableCompoundBorderRailProfile);
                 widths = new double[profile.Count];
                 for (var index = 0; index < widths.Length; index++)
                     widths[index] = pen.Width * profile.WidthAt(index);
@@ -1286,7 +1291,7 @@ namespace MigraDoc.Rendering
         {
             var inner = GetClosedCellInnerRect(cell, band);
             var effectiveBorders = _mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow);
-            var borders = new BordersRenderer(cell.Borders, _gfx);
+            var borders = CreateBordersRenderer(cell.Borders, _gfx);
             var widths = profile.ThreeRails
                 ? new[] { pen.Width * profile.First, pen.Width * profile.Middle,
                     pen.Width * profile.First }
@@ -1346,9 +1351,12 @@ namespace MigraDoc.Rendering
 #endif
         }
 
-        static (double First, double Middle, double Gap, bool ThreeRails)? CompoundProfile(BorderStyle style)
+        (double First, double Middle, double Gap, bool ThreeRails)? CompoundProfile(BorderStyle style,
+            double? strokeWidth = null)
         {
-            var rails = BorderStyleDescriptor.For(style).Rails;
+            var rails = strokeWidth.HasValue
+                ? BorderRailProfile.Resolve(style, strokeWidth.Value, _documentRenderer.TableCompoundBorderRailProfile)
+                : BorderStyleDescriptor.For(style).Rails;
             return rails.Count > 0 && style is not (BorderStyle.Double or BorderStyle.Triple)
                 ? (rails.First, rails.Middle, rails.Gap, rails.Count == 3) : null;
         }
@@ -1364,7 +1372,7 @@ namespace MigraDoc.Rendering
             {
                 if (cell.RoundedCorner != RoundedCorner.None || cell.MergeRight != 0 || cell.MergeDown != 0)
                     return false;
-                var renderer = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
+                var renderer = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
                 foreach (var side in new[] { BorderType.Top, BorderType.Right, BorderType.Bottom, BorderType.Left })
                 {
                     var edgeStyle = renderer.GetStyle(side);
@@ -1388,7 +1396,7 @@ namespace MigraDoc.Rendering
             if (cell.RoundedCorner != RoundedCorner.None || cell.MergeRight != 0 ||
                 cell.MergeDown != 0 || _mergedCells.GetCoveringCell(cell) != cell)
                 return false;
-            var borders = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
+            var borders = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
             BorderStyle? style = null;
             foreach (var side in new[] { BorderType.Top, BorderType.Right,
                          BorderType.Bottom, BorderType.Left })
@@ -1474,7 +1482,7 @@ namespace MigraDoc.Rendering
             {
                 if (cell.RoundedCorner != RoundedCorner.None || cell.MergeRight != 0 || cell.MergeDown != 0)
                     return false;
-                var renderer = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
+                var renderer = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
                 foreach (var side in new[] { BorderType.Top, BorderType.Right, BorderType.Bottom, BorderType.Left })
                 {
                     var edgeStyle = renderer.GetStyle(side);
@@ -1509,7 +1517,7 @@ namespace MigraDoc.Rendering
                 x[column] = grid[(0, column)].X.Point;
                 for (var row = 0; row < rows; row++)
                 {
-                    var edge = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(
+                    var edge = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(
                         cellGrid[(row, column)], _lastHeaderRow), _gfx);
                     var width = edge.GetWidth(BorderType.Left).Point;
                     if (width <= 0)
@@ -1523,7 +1531,7 @@ namespace MigraDoc.Rendering
                 y[row] = grid[(row, 0)].Y.Point;
                 for (var column = 0; column < columns; column++)
                 {
-                    var edge = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(
+                    var edge = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(
                         cellGrid[(row, column)], _lastHeaderRow), _gfx);
                     var width = edge.GetWidth(BorderType.Top).Point;
                     if (width <= 0)
@@ -1535,7 +1543,7 @@ namespace MigraDoc.Rendering
             x[^1] = last.X.Point + last.Width.Point - band;
             for (var row = 0; row < rows; row++)
             {
-                var edge = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(
+                var edge = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(
                     cellGrid[(row, columns - 1)], _lastHeaderRow), _gfx);
                 if (edge.GetWidth(BorderType.Right).Point <= 0)
                     continue;
@@ -1546,7 +1554,7 @@ namespace MigraDoc.Rendering
             y[^1] = last.Y.Point + last.Height.Point - band;
             for (var column = 0; column < columns; column++)
             {
-                var edge = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(
+                var edge = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(
                     cellGrid[(rows - 1, column)], _lastHeaderRow), _gfx);
                 if (edge.GetWidth(BorderType.Bottom).Point <= 0)
                     continue;
@@ -1570,7 +1578,7 @@ namespace MigraDoc.Rendering
 
             (BordersRenderer Renderer, BorderType Side)? Arm(Cell cell, BorderType side)
             {
-                var renderer = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
+                var renderer = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
                 return renderer.GetStyle(side) == BorderStyle.None || renderer.GetPen(side) == null
                     ? null : (renderer, side);
             }
@@ -1736,7 +1744,7 @@ namespace MigraDoc.Rendering
 
         void RenderUniformCompoundGrid(IReadOnlyList<Cell> cells, XPen pen, BorderStyle style)
         {
-            var profile = CompoundProfile(style)!.Value;
+            var profile = CompoundProfile(style, pen.Width)!.Value;
             var firstWidth = pen.Width * profile.First;
             var middleWidth = pen.Width * profile.Middle;
             var gap = pen.Width * profile.Gap;
@@ -1749,7 +1757,7 @@ namespace MigraDoc.Rendering
                 foreach (var cell in cells)
                 {
                     var inner = GetInnerRect(CalcStartingHeight(), cell);
-                    var borders = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
+                    var borders = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
                     var half = XUnitPt.FromPoint(firstWidth / 2);
                     var left = inner.X - half;
                     var top = inner.Y - half;
@@ -1866,7 +1874,7 @@ namespace MigraDoc.Rendering
             {
                 if (cell.RoundedCorner != RoundedCorner.None)
                     return false;
-                var renderer = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
+                var renderer = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
                 foreach (var side in new[] { BorderType.Top, BorderType.Right, BorderType.Bottom, BorderType.Left })
                 {
                     if (renderer.GetStyle(side) != BorderStyle.Triple)
@@ -1890,7 +1898,7 @@ namespace MigraDoc.Rendering
             {
                 var inner = GetInnerRect(CalcStartingHeight(), cell);
                 var effectiveBorders = _mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow);
-                var borders = new BordersRenderer(effectiveBorders, _gfx);
+                var borders = CreateBordersRenderer(effectiveBorders, _gfx);
                 var left = inner.X - halfStroke;
                 var top = inner.Y - halfStroke;
                 var right = inner.X + inner.Width + halfStroke;
@@ -1924,7 +1932,7 @@ namespace MigraDoc.Rendering
             {
                 if (cell.RoundedCorner != RoundedCorner.None)
                     return false;
-                var renderer = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
+                var renderer = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
                 foreach (var side in new[] { BorderType.Top, BorderType.Right, BorderType.Bottom, BorderType.Left })
                 {
                     if (renderer.GetStyle(side) != BorderStyle.Double)
@@ -1947,7 +1955,7 @@ namespace MigraDoc.Rendering
             {
                 var inner = GetInnerRect(CalcStartingHeight(), cell);
                 var effectiveBorders = _mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow);
-                var borders = new BordersRenderer(effectiveBorders, _gfx);
+                var borders = CreateBordersRenderer(effectiveBorders, _gfx);
                 var left = inner.X - halfStroke;
                 var top = inner.Y - halfStroke;
                 var right = inner.X + inner.Width + halfStroke;
@@ -2002,7 +2010,7 @@ namespace MigraDoc.Rendering
                         EqualizeRoundedCornerBorders(cell);
                 }
 
-                _mergedCells = new MergedCellList(_table);
+                _mergedCells = new MergedCellList(_table, _documentRenderer.TableCompoundBorderRailProfile);
                 FormatCells();
                 CalcLastHeaderRow();
                 CreateConnectedRows();
@@ -2200,7 +2208,7 @@ namespace MigraDoc.Rendering
                     if (_table.Rows.Count > 0 && _table.Columns.Count > 0)
                     {
                         var borders = _mergedCells.GetEffectiveBordersPdf(_table[0, 0], _lastHeaderRow);
-                        var bordersRenderer = new BordersRenderer(borders, _gfx);
+                        var bordersRenderer = CreateBordersRenderer(borders, _gfx);
                         _leftBorderOffset = bordersRenderer.GetWidth(BorderType.Left);
                     }
                     else
@@ -2434,7 +2442,7 @@ namespace MigraDoc.Rendering
 
                     if (rowCell.Values.Borders != null)
                     {
-                        BordersRenderer bordersRenderer = new BordersRenderer(rowCell.Borders, _gfx);
+                        BordersRenderer bordersRenderer = CreateBordersRenderer(rowCell.Borders, _gfx);
                         XUnitPt width = bordersRenderer.GetWidth(BorderType.Top);
                         if (width > maxWidth)
                             maxWidth = width;
@@ -2559,14 +2567,14 @@ namespace MigraDoc.Rendering
                         if (neighbor == null || neighbor == previous || neighbor.Row!.Index != followingRow)
                             continue;
                         previous = neighbor;
-                        var next = new BordersRenderer(
+                        var next = CreateBordersRenderer(
                             _mergedCells.GetEffectiveBordersPdf(neighbor, _lastHeaderRow), _gfx);
                         band = Math.Max(band, next.GetWidth(BorderType.Top));
                     }
                 }
                 return band;
             }
-            var borders = new BordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
+            var borders = CreateBordersRenderer(_mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow), _gfx);
             return borders.GetWidth(BorderType.Top) + borders.GetWidth(BorderType.Bottom) +
                 2 * _table.CellSpacing.Point;
         }
@@ -2581,7 +2589,7 @@ namespace MigraDoc.Rendering
             var borders = _mergedCells.GetEffectiveBordersPdf(cell, _lastHeaderRow);
             if (borders != null!)
             {
-                BordersRenderer bordersRenderer = new BordersRenderer(borders, _gfx);
+                BordersRenderer bordersRenderer = CreateBordersRenderer(borders, _gfx);
                 return bordersRenderer.GetWidth(BorderType.Bottom);
             }
             return 0;

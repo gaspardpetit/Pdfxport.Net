@@ -26,10 +26,17 @@ namespace MigraDoc.DocumentObjectModel.Visitors
         /// <summary>
         /// Initializes a new instance of the MergedCellList class.
         /// </summary>
-        public MergedCellList(Table table)
+        public MergedCellList(Table table) : this(table, null)
+        { }
+
+        internal MergedCellList(Table table,
+            Func<BorderStyle, double, BorderRailProfile?>? railProfile)
         {
+            _railProfile = railProfile;
             Init(table);
         }
+
+        readonly Func<BorderStyle, double, BorderRailProfile?>? _railProfile;
 
         /// <summary>
         /// Initializes this instance from a table.
@@ -321,7 +328,7 @@ namespace MigraDoc.DocumentObjectModel.Visitors
         /// <summary>
         /// Returns the width of the border at the specified position.
         /// </summary>
-        static double GetBorderWidthForComparison(Borders? borders, BorderType type,
+        double GetBorderWidthForComparison(Borders? borders, BorderType type,
             Borders? opposingBorders, BorderType opposingType, bool pdf)
         {
             var width = GetEffectiveBorderWidth(borders, type).Point;
@@ -335,7 +342,9 @@ namespace MigraDoc.DocumentObjectModel.Visitors
             if (opposingStyle != BorderStyle.Single)
                 return width;
             var style = borders.GetBorder(type)?.Values.Style ?? borders.Values.Style ?? BorderStyle.Single;
-            return width * BorderStyleDescriptor.For(style).BandMultiplier;
+            var rails = BorderRailProfile.Resolve(style, width, _railProfile);
+            return width * (rails.Count > 0 ? rails.BandMultiplier :
+                BorderStyleDescriptor.For(style).BandMultiplier);
         }
 
         static Unit GetEffectiveBorderWidth(Borders? borders, BorderType type)
