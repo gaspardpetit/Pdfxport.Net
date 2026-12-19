@@ -19,7 +19,8 @@ namespace MigraDoc.Rendering
             _fieldInfos = fieldInfos;
             _yOffset = yOffset;
             _xOffset = xOffset;
-            _bordersRenderer = new BordersRenderer(cellBorders, null!, documentRenderer.TableCompoundBorderRailProfile);  // BUG_OLD null
+            _bordersRenderer = new BordersRenderer(cellBorders, null!, documentRenderer.TableCompoundBorderRailProfile,
+                documentRenderer.TableThreeDimensionalBorderRailProfile);  // BUG_OLD null
             _documentRenderer = documentRenderer;
         }
 

@@ -163,6 +163,31 @@ namespace MigraDoc.DocumentObjectModel
             return profile;
         }
 
+        internal static BorderRailProfile ResolveTable(BorderStyle style, double strokeWidth,
+            Func<BorderStyle, double, BorderRailProfile?>? compound,
+            Func<BorderStyle, double, BorderRailProfile?>? threeDimensional)
+            => style is BorderStyle.Emboss3D or BorderStyle.Engrave3D
+                ? ResolveThreeDimensional(style, strokeWidth, threeDimensional)
+                : Resolve(style, strokeWidth, compound);
+
+        internal static BorderRailProfile ResolveThreeDimensional(BorderStyle style, double strokeWidth,
+            Func<BorderStyle, double, BorderRailProfile?>? selector)
+        {
+            var nominal = BorderStyleDescriptor.ThreeDimensionalRails;
+            if (strokeWidth <= 0 || double.IsNaN(strokeWidth) || double.IsInfinity(strokeWidth))
+                return nominal;
+            var selected = selector?.Invoke(style, strokeWidth);
+            if (selected is not { Count: 3, Gap: 0 } profile)
+                return nominal;
+            var band = profile.BandMultiplier * strokeWidth;
+            if (double.IsInfinity(band) || band <= 0)
+                return nominal;
+            for (var index = 0; index < profile.Count; index++)
+                if (profile.WidthAt(index) * strokeWidth <= 0)
+                    return nominal;
+            return profile;
+        }
+
         internal double First { get; }
         internal double Middle { get; }
         internal double[] Widths => Count == 3 ? [First, Middle, First] : [First, Middle];

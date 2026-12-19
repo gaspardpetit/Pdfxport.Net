@@ -30,13 +30,16 @@ namespace MigraDoc.DocumentObjectModel.Visitors
         { }
 
         internal MergedCellList(Table table,
-            Func<BorderStyle, double, BorderRailProfile?>? railProfile)
+            Func<BorderStyle, double, BorderRailProfile?>? railProfile,
+            Func<BorderStyle, double, BorderRailProfile?>? threeDimensionalRailProfile = null)
         {
             _railProfile = railProfile;
+            _threeDimensionalRailProfile = threeDimensionalRailProfile;
             Init(table);
         }
 
         readonly Func<BorderStyle, double, BorderRailProfile?>? _railProfile;
+        readonly Func<BorderStyle, double, BorderRailProfile?>? _threeDimensionalRailProfile;
 
         /// <summary>
         /// Initializes this instance from a table.
@@ -342,7 +345,7 @@ namespace MigraDoc.DocumentObjectModel.Visitors
             if (opposingStyle != BorderStyle.Single)
                 return width;
             var style = borders.GetBorder(type)?.Values.Style ?? borders.Values.Style ?? BorderStyle.Single;
-            var rails = BorderRailProfile.Resolve(style, width, _railProfile);
+            var rails = BorderRailProfile.ResolveTable(style, width, _railProfile, _threeDimensionalRailProfile);
             return width * (rails.Count > 0 ? rails.BandMultiplier :
                 BorderStyleDescriptor.For(style).BandMultiplier);
         }
