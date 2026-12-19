@@ -117,6 +117,52 @@ namespace MigraDoc.DocumentObjectModel
             return index == 1 ? Middle : First;
         }
 
+        /// <summary>Creates a two-rail profile with widths and gap relative to the nominal stroke width.</summary>
+        /// <exception cref="ArgumentOutOfRangeException">Widths must be finite and positive and the gap finite and nonnegative.</exception>
+        /// <exception cref="ArgumentException">The total band is not finite.</exception>
+        public static BorderRailProfile CreateTwoRail(double first, double second, double gap)
+            => Create(2, first, second, gap, nameof(first), nameof(second));
+
+        /// <summary>Creates a symmetric three-rail profile with widths and gaps relative to the nominal stroke width.</summary>
+        /// <exception cref="ArgumentOutOfRangeException">Widths must be finite and positive and the gap finite and nonnegative.</exception>
+        /// <exception cref="ArgumentException">The total band is not finite.</exception>
+        public static BorderRailProfile CreateThreeRail(double outer, double middle, double gap)
+            => Create(3, outer, middle, gap, nameof(outer), nameof(middle));
+
+        static BorderRailProfile Create(int count, double first, double middle, double gap,
+            string firstName, string middleName)
+        {
+            if (double.IsNaN(first) || double.IsInfinity(first) || first <= 0)
+                throw new ArgumentOutOfRangeException(firstName);
+            if (double.IsNaN(middle) || double.IsInfinity(middle) || middle <= 0)
+                throw new ArgumentOutOfRangeException(middleName);
+            if (double.IsNaN(gap) || double.IsInfinity(gap) || gap < 0)
+                throw new ArgumentOutOfRangeException(nameof(gap));
+            var profile = new BorderRailProfile(count, first, middle, gap);
+            if (double.IsInfinity(profile.BandMultiplier))
+                throw new ArgumentException("The total band must be finite.");
+            return profile;
+        }
+
+        internal static BorderRailProfile Resolve(BorderStyle style, double strokeWidth,
+            Func<BorderStyle, double, BorderRailProfile?>? selector)
+        {
+            var nominal = BorderStyleDescriptor.For(style).Rails;
+            if (nominal.Count == 0 || style is BorderStyle.Double or BorderStyle.Triple ||
+                strokeWidth <= 0 || double.IsNaN(strokeWidth) || double.IsInfinity(strokeWidth))
+                return nominal;
+            var selected = selector?.Invoke(style, strokeWidth);
+            if (selected is not { Count: 2 or 3 } profile)
+                return nominal;
+            var band = profile.BandMultiplier * strokeWidth;
+            if (double.IsInfinity(band) || band <= 0)
+                return nominal;
+            for (var index = 0; index < profile.Count; index++)
+                if (profile.WidthAt(index) * strokeWidth <= 0)
+                    return nominal;
+            return profile;
+        }
+
         internal double First { get; }
         internal double Middle { get; }
         internal double[] Widths => Count == 3 ? [First, Middle, First] : [First, Middle];

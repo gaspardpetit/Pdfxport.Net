@@ -559,6 +559,19 @@ namespace MigraDoc.Rendering
         /// </summary>
         public Func<Table, int, double?>? TableFragmentTopBorderReservation { get; set; }
 
+        /// <summary>Optionally selects compound table-border rails from the style and nominal stroke width in points.</summary>
+        /// <remarks>
+        /// Applies to ThinThick/ThickThin compound styles, including their three-rail variants.
+        /// Double, Triple, ordinary strokes, 3D and patterned borders retain their native profiles.
+        /// Null, an empty profile, or dimensions that overflow or lose a rail at the
+        /// supplied stroke width retain the native geometry. Profile widths and gaps are
+        /// multipliers of the nominal stroke width. The resolved band governs table layout,
+        /// rail painting, junctions and compound-versus-single border competition.
+        /// This is a renderer policy, not serialized document data; reapply it for cloned or
+        /// DDL-loaded documents. Return stable results throughout preparation and rendering.
+        /// </remarks>
+        public Func<BorderStyle, double, BorderRailProfile?>? TableCompoundBorderRailProfile { get; set; }
+
         /// <summary>
         /// Optionally supplies a cell's paint and content rectangles after table
         /// layout. Null preserves the renderer's normal placement.
