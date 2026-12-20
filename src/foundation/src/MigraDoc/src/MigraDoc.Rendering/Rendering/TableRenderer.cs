@@ -644,7 +644,8 @@ namespace MigraDoc.Rendering
         }
 
         BordersRenderer CreateBordersRenderer(Borders borders, XGraphics gfx)
-            => new(borders, gfx, _documentRenderer.TableCompoundBorderRailProfile);
+            => new(borders, gfx, _documentRenderer.TableCompoundBorderRailProfile,
+                _documentRenderer.TableThreeDimensionalBorderRailProfile);
 
         void RenderCells(IReadOnlyList<Cell> cells, IReadOnlyList<Cell>? followingCells = null)
         {
@@ -663,8 +664,9 @@ namespace MigraDoc.Rendering
             var uniformCompoundGrid = !independentEdges && followingCells == null &&
                 TryGetUniformCompoundGridPen(cells, out compoundPen, out compoundStyle);
             XPen? threeDimensionalPen = null;
+            BorderRailProfile threeDimensionalProfile = default;
             var uniformThreeDimensionalGrid = !independentEdges && followingCells == null &&
-                TryGetThreeDimensionalGridPen(cells, out threeDimensionalPen);
+                TryGetThreeDimensionalGridPen(cells, out threeDimensionalPen, out threeDimensionalProfile);
             var centeredGridBand = uniformDoubleGrid ? gridPen!.Width * 3 :
                 uniformTripleGrid ? triplePen!.Width * 5 :
                 uniformCompoundGrid ? compoundPen!.Width * ClosedRailWidthMultiplier(compoundStyle, compoundPen!.Width) : 0;
@@ -797,7 +799,7 @@ namespace MigraDoc.Rendering
                 _gfx.Restore(state);
             }
             if (uniformThreeDimensionalGrid)
-                RenderUniformThreeDimensionalGrid(cells, threeDimensionalPen!);
+                RenderUniformThreeDimensionalGrid(cells, threeDimensionalPen!, threeDimensionalProfile);
         }
 
         bool TryGetClosedCellRailPen(Cell cell, out XPen? pen, out BorderStyle style)
@@ -1417,7 +1419,9 @@ namespace MigraDoc.Rendering
 
         void RenderClosedThreeDimensionalCell(Rectangle inner, XPen pen, bool emboss)
         {
-            var profile = BorderStyleDescriptor.ThreeDimensionalRails;
+            var profile = BorderRailProfile.ResolveThreeDimensional(
+                emboss ? BorderStyle.Emboss3D : BorderStyle.Engrave3D, pen.Width,
+                _documentRenderer.TableThreeDimensionalBorderRailProfile);
             var band = pen.Width * profile.BandMultiplier;
             var outerLeft = inner.X.Point - band;
             var outerTop = inner.Y.Point - band;
@@ -1472,9 +1476,11 @@ namespace MigraDoc.Rendering
                 true, outerLeft, outerTop);
         }
 
-        bool TryGetThreeDimensionalGridPen(IReadOnlyList<Cell> cells, out XPen? pen)
+        bool TryGetThreeDimensionalGridPen(IReadOnlyList<Cell> cells, out XPen? pen,
+            out BorderRailProfile profile)
         {
             pen = null;
+            profile = default;
             if (cells.Count == 0 || _lastHeaderRow >= 0 || _startRow != 0 ||
                 _endRow != _table.Rows.Count - 1 || cells.Count != _table.Rows.Count * _table.Columns.Count)
                 return false;
@@ -1491,23 +1497,25 @@ namespace MigraDoc.Rendering
                         continue;
                     if (edgeStyle is not (BorderStyle.Emboss3D or BorderStyle.Engrave3D))
                         return false;
+                    var resolved = BorderRailProfile.ResolveThreeDimensional(edgeStyle, edgePen.Width,
+                        _documentRenderer.TableThreeDimensionalBorderRailProfile);
                     if (pen != null &&
-                        (edgePen.Width != pen.Width || edgePen.Color != pen.Color))
+                        (edgePen.Width != pen.Width || edgePen.Color != pen.Color || resolved != profile))
                         return false;
                     pen ??= edgePen;
+                    profile = resolved;
                 }
             }
             return pen != null;
         }
 
-        void RenderUniformThreeDimensionalGrid(IReadOnlyList<Cell> cells, XPen pen)
+        void RenderUniformThreeDimensionalGrid(IReadOnlyList<Cell> cells, XPen pen, BorderRailProfile profile)
         {
             var cellGrid = cells.ToDictionary(cell => (cell.Row!.Index, cell.Column!.Index));
             var grid = cellGrid.ToDictionary(item => item.Key,
                 item => GetInnerRect(CalcStartingHeight(), item.Value));
             var columns = _table.Columns.Count;
             var rows = _table.Rows.Count;
-            var profile = BorderStyleDescriptor.ThreeDimensionalRails;
             var band = pen.Width * profile.BandMultiplier;
             var last = grid[(rows - 1, columns - 1)];
             var x = new double[columns + 1];
@@ -2010,7 +2018,8 @@ namespace MigraDoc.Rendering
                         EqualizeRoundedCornerBorders(cell);
                 }
 
-                _mergedCells = new MergedCellList(_table, _documentRenderer.TableCompoundBorderRailProfile);
+                _mergedCells = new MergedCellList(_table, _documentRenderer.TableCompoundBorderRailProfile,
+                    _documentRenderer.TableThreeDimensionalBorderRailProfile);
                 FormatCells();
                 CalcLastHeaderRow();
                 CreateConnectedRows();

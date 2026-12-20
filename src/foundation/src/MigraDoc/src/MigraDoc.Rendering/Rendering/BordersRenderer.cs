@@ -15,15 +15,18 @@ namespace MigraDoc.Rendering
     class BordersRenderer
     {
         internal BordersRenderer(Borders borders, XGraphics gfx,
-            Func<BorderStyle, double, BorderRailProfile?>? railProfile = null)
+            Func<BorderStyle, double, BorderRailProfile?>? railProfile = null,
+            Func<BorderStyle, double, BorderRailProfile?>? threeDimensionalRailProfile = null)
         {
             Debug.Assert(borders.Document != null);
             _gfx = gfx;
             _borders = borders;
             _railProfile = railProfile;
+            _threeDimensionalRailProfile = threeDimensionalRailProfile;
         }
 
         readonly Func<BorderStyle, double, BorderRailProfile?>? _railProfile;
+        readonly Func<BorderStyle, double, BorderRailProfile?>? _threeDimensionalRailProfile;
 
         Border? GetBorder(BorderType type)
             => _borders.GetBorder(type);
@@ -71,7 +74,7 @@ namespace MigraDoc.Rendering
         {
             var width = GetStrokeWidth(type);
             var style = GetStyle(type);
-            var rails = BorderRailProfile.Resolve(style, width.Point, _railProfile);
+            var rails = BorderRailProfile.ResolveTable(style, width.Point, _railProfile, _threeDimensionalRailProfile);
             return width * (rails.Count > 0 ? rails.BandMultiplier :
                 BorderStyleDescriptor.For(style).BandMultiplier);
         }
@@ -438,7 +441,8 @@ namespace MigraDoc.Rendering
             var colors = emboss
                 ? new[] { shade, middle, source.Color }
                 : new[] { source.Color, middle, shade };
-            var profile = BorderStyleDescriptor.ThreeDimensionalRails;
+            var profile = BorderRailProfile.ResolveThreeDimensional(
+                emboss ? BorderStyle.Emboss3D : BorderStyle.Engrave3D, source.Width, _threeDimensionalRailProfile);
             var widths = new[] { source.Width * profile.First, source.Width * profile.Middle,
                 source.Width * profile.First };
             var position = vertical ? left : top;

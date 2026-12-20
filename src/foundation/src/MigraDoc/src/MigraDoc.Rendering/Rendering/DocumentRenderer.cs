@@ -572,6 +572,20 @@ namespace MigraDoc.Rendering
         /// </remarks>
         public Func<BorderStyle, double, BorderRailProfile?>? TableCompoundBorderRailProfile { get; set; }
 
+        /// <summary>Optionally selects the three shaded bands of embossed and engraved table borders.</summary>
+        /// <remarks>
+        /// Receives Emboss3D or Engrave3D and the nominal stroke width in points. Return a
+        /// three-rail profile with zero gaps, using CreateThreeRail, or null to retain the
+        /// native profile. Empty, two-rail, gapped or unrepresentable scaled profiles also
+        /// retain native geometry. Widths are relative to the nominal stroke width.
+        /// Applies to rectangular shaded bands, their reserved layout width and their
+        /// competition with a single border. Rounded-corner and diagonal fallback strokes
+        /// retain their nominal line thickness. Other styles and the compound-rail selector
+        /// are independent. Return stable results during preparation and rendering.
+        /// This renderer policy is not serialized; reapply it to cloned/DDL-loaded documents.
+        /// </remarks>
+        public Func<BorderStyle, double, BorderRailProfile?>? TableThreeDimensionalBorderRailProfile { get; set; }
+
         /// <summary>
         /// Optionally supplies a cell's paint and content rectangles after table
         /// layout. Null preserves the renderer's normal placement.
