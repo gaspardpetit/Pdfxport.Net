@@ -58,6 +58,17 @@ namespace MigraDoc.DocumentObjectModel
             _ => new(BorderDrawingKind.Stroke, default)
         };
 
+        internal static double ResolveTableBandMultiplier(BorderStyle style, double width,
+            Func<BorderStyle, double, BorderRailProfile?>? compound,
+            Func<BorderStyle, double, BorderRailProfile?>? threeDimensional,
+            Func<BorderStyle, double, WaveBorderProfile?>? wave)
+        {
+            if (style is BorderStyle.Wave or BorderStyle.DoubleWave)
+                return WaveBorderProfile.Resolve(style, width, wave).BandMultiplier;
+            var rails = BorderRailProfile.ResolveTable(style, width, compound, threeDimensional);
+            return rails.Count > 0 ? rails.BandMultiplier : For(style).BandMultiplier;
+        }
+
         static BorderStyleDescriptor Rails2(double first, double second, double gap) =>
             new(BorderDrawingKind.Rails, new BorderRailProfile(2, first, second, gap));
         static BorderStyleDescriptor Rails3(double first, double middle, double gap) =>
