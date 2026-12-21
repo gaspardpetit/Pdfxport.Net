@@ -586,6 +586,18 @@ namespace MigraDoc.Rendering
         /// </remarks>
         public Func<BorderStyle, double, BorderRailProfile?>? TableThreeDimensionalBorderRailProfile { get; set; }
 
+        /// <summary>Optionally selects the reserved band and relative drawing geometry of Wave/DoubleWave table borders.</summary>
+        /// <remarks>
+        /// Receives the style and nominal stroke width in points. Null, default or unrepresentable
+        /// scaled profiles retain native geometry. The selected band controls layout, clipping
+        /// and competition with a single border. Rail count follows the style; double-wave
+        /// spacing is ignored for a single wave. Ink outside the band is clipped. The native
+        /// pen width and minimum 1.5-point repeat pitch are retained. Other border styles and
+        /// profile selectors are independent. Return stable results throughout preparation and
+        /// painting. This renderer policy is not serialized; reapply it to cloned/DDL-loaded documents.
+        /// </remarks>
+        public Func<BorderStyle, double, WaveBorderProfile?>? TableWaveBorderProfile { get; set; }
+
         /// <summary>
         /// Optionally supplies a cell's paint and content rectangles after table
         /// layout. Null preserves the renderer's normal placement.

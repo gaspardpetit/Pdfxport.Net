@@ -16,17 +16,20 @@ namespace MigraDoc.Rendering
     {
         internal BordersRenderer(Borders borders, XGraphics gfx,
             Func<BorderStyle, double, BorderRailProfile?>? railProfile = null,
-            Func<BorderStyle, double, BorderRailProfile?>? threeDimensionalRailProfile = null)
+            Func<BorderStyle, double, BorderRailProfile?>? threeDimensionalRailProfile = null,
+            Func<BorderStyle, double, WaveBorderProfile?>? waveProfile = null)
         {
             Debug.Assert(borders.Document != null);
             _gfx = gfx;
             _borders = borders;
             _railProfile = railProfile;
             _threeDimensionalRailProfile = threeDimensionalRailProfile;
+            _waveProfile = waveProfile;
         }
 
         readonly Func<BorderStyle, double, BorderRailProfile?>? _railProfile;
         readonly Func<BorderStyle, double, BorderRailProfile?>? _threeDimensionalRailProfile;
+        readonly Func<BorderStyle, double, WaveBorderProfile?>? _waveProfile;
 
         Border? GetBorder(BorderType type)
             => _borders.GetBorder(type);
@@ -74,9 +77,8 @@ namespace MigraDoc.Rendering
         {
             var width = GetStrokeWidth(type);
             var style = GetStyle(type);
-            var rails = BorderRailProfile.ResolveTable(style, width.Point, _railProfile, _threeDimensionalRailProfile);
-            return width * (rails.Count > 0 ? rails.BandMultiplier :
-                BorderStyleDescriptor.For(style).BandMultiplier);
+            return width * BorderStyleDescriptor.ResolveTableBandMultiplier(style, width.Point,
+                _railProfile, _threeDimensionalRailProfile, _waveProfile);
         }
 
         (double[] Widths, double Gap)? CompoundRails(BorderStyle style, double strokeWidth)
@@ -322,7 +324,9 @@ namespace MigraDoc.Rendering
         {
             if (length.Point <= 0 || source.Width <= 0)
                 return;
-            var bandWidth = source.Width * (doubleWave ? 2.5 : 1);
+            var profile = WaveBorderProfile.Resolve(doubleWave ? BorderStyle.DoubleWave : BorderStyle.Wave,
+                source.Width, _waveProfile);
+            var bandWidth = source.Width * profile.BandMultiplier;
             var state = _gfx.Save();
             _gfx.IntersectClip(vertical
                 ? new XRect(left.Point, top.Point, bandWidth, length.Point)
@@ -332,9 +336,9 @@ namespace MigraDoc.Rendering
             var count = doubleWave ? 2 : 1;
             for (var rail = 0; rail < count; rail++)
             {
-                var cross = doubleWave ? baseWidth * (0.7 + rail * 1.1) : baseWidth * 0.5;
-                var amplitude = baseWidth * 0.28;
-                var pitch = Math.Max(1.5, baseWidth * 1.45);
+                var cross = baseWidth * (profile.FirstRailCenterMultiplier + rail * profile.RailSpacingMultiplier);
+                var amplitude = baseWidth * profile.AmplitudeMultiplier;
+                var pitch = Math.Max(1.5, baseWidth * profile.PitchMultiplier);
                 for (var start = 0.0; start < length.Point; start += pitch)
                 {
                     // Adjacent repeats meet without gaps. Keep the final repeat

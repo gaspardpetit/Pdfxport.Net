@@ -20,7 +20,7 @@ namespace MigraDoc.Rendering
             _yOffset = yOffset;
             _xOffset = xOffset;
             _bordersRenderer = new BordersRenderer(cellBorders, null!, documentRenderer.TableCompoundBorderRailProfile,
-                documentRenderer.TableThreeDimensionalBorderRailProfile);  // BUG_OLD null
+                documentRenderer.TableThreeDimensionalBorderRailProfile, documentRenderer.TableWaveBorderProfile);  // BUG_OLD null
             _documentRenderer = documentRenderer;
         }
 
