@@ -2021,7 +2021,7 @@ namespace MigraDoc.Rendering
 
                 _mergedCells = new MergedCellList(_table, _documentRenderer.TableCompoundBorderRailProfile,
                     _documentRenderer.TableThreeDimensionalBorderRailProfile, _documentRenderer.TableWaveBorderProfile,
-                    _documentRenderer.TableHatchBorderProfile);
+                    _documentRenderer.TableHatchBorderProfile, _documentRenderer.TablePatternBorderComparisonWidth);
                 FormatCells();
                 CalcLastHeaderRow();
                 CreateConnectedRows();

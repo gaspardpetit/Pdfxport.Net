@@ -610,6 +610,19 @@ namespace MigraDoc.Rendering
         /// </remarks>
         public Func<BorderStyle, double, HatchBorderProfile?>? TableHatchBorderProfile { get; set; }
 
+        /// <summary>Optionally selects a pattern border's comparison width when it competes with a Single border.</summary>
+        /// <remarks>
+        /// Applies to Wave, DoubleWave and DashDotStroked in collapsed PDF tables. Receives
+        /// the candidate style, nominal stroke width and resolved occupied band, all widths
+        /// in points. Return a positive finite comparison width, or null/invalid to retain
+        /// the occupied-band rule. Returning the nominal width compares by pen size instead.
+        /// The value chooses the winner; the chosen border retains its actual width/profile.
+        /// Existing tie-breaking remains in effect. Other styles and spaced cells retain
+        /// their existing comparison rules. Return stable results during preparation/painting.
+        /// This renderer policy is not serialized; reapply it after clone/DDL loading.
+        /// </remarks>
+        public Func<BorderStyle, double, double, double?>? TablePatternBorderComparisonWidth { get; set; }
+
         /// <summary>
         /// Optionally supplies a cell's paint and content rectangles after table
         /// layout. Null preserves the renderer's normal placement.

@@ -33,12 +33,14 @@ namespace MigraDoc.DocumentObjectModel.Visitors
             Func<BorderStyle, double, BorderRailProfile?>? railProfile,
             Func<BorderStyle, double, BorderRailProfile?>? threeDimensionalRailProfile = null,
             Func<BorderStyle, double, WaveBorderProfile?>? waveProfile = null,
-            Func<BorderStyle, double, HatchBorderProfile?>? hatchProfile = null)
+            Func<BorderStyle, double, HatchBorderProfile?>? hatchProfile = null,
+            Func<BorderStyle, double, double, double?>? patternComparisonWidth = null)
         {
             _railProfile = railProfile;
             _threeDimensionalRailProfile = threeDimensionalRailProfile;
             _waveProfile = waveProfile;
             _hatchProfile = hatchProfile;
+            _patternComparisonWidth = patternComparisonWidth;
             Init(table);
         }
 
@@ -46,6 +48,7 @@ namespace MigraDoc.DocumentObjectModel.Visitors
         readonly Func<BorderStyle, double, BorderRailProfile?>? _threeDimensionalRailProfile;
         readonly Func<BorderStyle, double, WaveBorderProfile?>? _waveProfile;
         readonly Func<BorderStyle, double, HatchBorderProfile?>? _hatchProfile;
+        readonly Func<BorderStyle, double, double, double?>? _patternComparisonWidth;
 
         /// <summary>
         /// Initializes this instance from a table.
@@ -344,15 +347,23 @@ namespace MigraDoc.DocumentObjectModel.Visitors
             if (!pdf || borders == null || width <= 0)
                 return width;
 
-            // Only the multi-rail versus single conflict uses the occupied PDF
-            // band. Mixed decorative styles retain Word's nominal-width priority.
+            // Only conflicts against Single use the occupied PDF band.
+            // Mixed decorative styles retain their nominal-width priority.
             var opposingStyle = opposingBorders?.GetBorder(opposingType)?.Values.Style ??
                 opposingBorders?.Values.Style ?? BorderStyle.Single;
             if (opposingStyle != BorderStyle.Single)
                 return width;
             var style = borders.GetBorder(type)?.Values.Style ?? borders.Values.Style ?? BorderStyle.Single;
-            return width * BorderStyleDescriptor.ResolveTableBandMultiplier(style, width,
+            var band = width * BorderStyleDescriptor.ResolveTableBandMultiplier(style, width,
                 _railProfile, _threeDimensionalRailProfile, _waveProfile, _hatchProfile);
+            if ((style is BorderStyle.Wave or BorderStyle.DoubleWave or BorderStyle.DashDotStroked) &&
+                !double.IsNaN(width) && !double.IsInfinity(width) && band > 0 && !double.IsInfinity(band))
+            {
+                var selected = _patternComparisonWidth?.Invoke(style, width, band);
+                if (selected is > 0 && !double.IsInfinity(selected.Value))
+                    return selected.Value;
+            }
+            return band;
         }
 
         static Unit GetEffectiveBorderWidth(Borders? borders, BorderType type)
