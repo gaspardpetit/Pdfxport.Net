@@ -645,7 +645,8 @@ namespace MigraDoc.Rendering
 
         BordersRenderer CreateBordersRenderer(Borders borders, XGraphics gfx)
             => new(borders, gfx, _documentRenderer.TableCompoundBorderRailProfile,
-                _documentRenderer.TableThreeDimensionalBorderRailProfile, _documentRenderer.TableWaveBorderProfile);
+                _documentRenderer.TableThreeDimensionalBorderRailProfile, _documentRenderer.TableWaveBorderProfile,
+                _documentRenderer.TableHatchBorderProfile);
 
         void RenderCells(IReadOnlyList<Cell> cells, IReadOnlyList<Cell>? followingCells = null)
         {
@@ -2019,7 +2020,8 @@ namespace MigraDoc.Rendering
                 }
 
                 _mergedCells = new MergedCellList(_table, _documentRenderer.TableCompoundBorderRailProfile,
-                    _documentRenderer.TableThreeDimensionalBorderRailProfile, _documentRenderer.TableWaveBorderProfile);
+                    _documentRenderer.TableThreeDimensionalBorderRailProfile, _documentRenderer.TableWaveBorderProfile,
+                    _documentRenderer.TableHatchBorderProfile);
                 FormatCells();
                 CalcLastHeaderRow();
                 CreateConnectedRows();

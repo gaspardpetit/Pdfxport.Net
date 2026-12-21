@@ -61,8 +61,11 @@ namespace MigraDoc.DocumentObjectModel
         internal static double ResolveTableBandMultiplier(BorderStyle style, double width,
             Func<BorderStyle, double, BorderRailProfile?>? compound,
             Func<BorderStyle, double, BorderRailProfile?>? threeDimensional,
-            Func<BorderStyle, double, WaveBorderProfile?>? wave)
+            Func<BorderStyle, double, WaveBorderProfile?>? wave,
+            Func<BorderStyle, double, HatchBorderProfile?>? hatch)
         {
+            if (style == BorderStyle.DashDotStroked)
+                return HatchBorderProfile.Resolve(style, width, hatch).BandMultiplier;
             if (style is BorderStyle.Wave or BorderStyle.DoubleWave)
                 return WaveBorderProfile.Resolve(style, width, wave).BandMultiplier;
             var rails = BorderRailProfile.ResolveTable(style, width, compound, threeDimensional);
