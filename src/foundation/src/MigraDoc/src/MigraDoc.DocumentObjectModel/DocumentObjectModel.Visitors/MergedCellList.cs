@@ -32,17 +32,20 @@ namespace MigraDoc.DocumentObjectModel.Visitors
         internal MergedCellList(Table table,
             Func<BorderStyle, double, BorderRailProfile?>? railProfile,
             Func<BorderStyle, double, BorderRailProfile?>? threeDimensionalRailProfile = null,
-            Func<BorderStyle, double, WaveBorderProfile?>? waveProfile = null)
+            Func<BorderStyle, double, WaveBorderProfile?>? waveProfile = null,
+            Func<BorderStyle, double, HatchBorderProfile?>? hatchProfile = null)
         {
             _railProfile = railProfile;
             _threeDimensionalRailProfile = threeDimensionalRailProfile;
             _waveProfile = waveProfile;
+            _hatchProfile = hatchProfile;
             Init(table);
         }
 
         readonly Func<BorderStyle, double, BorderRailProfile?>? _railProfile;
         readonly Func<BorderStyle, double, BorderRailProfile?>? _threeDimensionalRailProfile;
         readonly Func<BorderStyle, double, WaveBorderProfile?>? _waveProfile;
+        readonly Func<BorderStyle, double, HatchBorderProfile?>? _hatchProfile;
 
         /// <summary>
         /// Initializes this instance from a table.
@@ -349,7 +352,7 @@ namespace MigraDoc.DocumentObjectModel.Visitors
                 return width;
             var style = borders.GetBorder(type)?.Values.Style ?? borders.Values.Style ?? BorderStyle.Single;
             return width * BorderStyleDescriptor.ResolveTableBandMultiplier(style, width,
-                _railProfile, _threeDimensionalRailProfile, _waveProfile);
+                _railProfile, _threeDimensionalRailProfile, _waveProfile, _hatchProfile);
         }
 
         static Unit GetEffectiveBorderWidth(Borders? borders, BorderType type)

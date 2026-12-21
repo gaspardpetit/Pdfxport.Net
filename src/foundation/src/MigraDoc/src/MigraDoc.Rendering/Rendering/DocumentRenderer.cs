@@ -598,6 +598,18 @@ namespace MigraDoc.Rendering
         /// </remarks>
         public Func<BorderStyle, double, WaveBorderProfile?>? TableWaveBorderProfile { get; set; }
 
+        /// <summary>Optionally selects the band, pen and group pitch of DashDotStroked table borders.</summary>
+        /// <remarks>
+        /// Receives DashDotStroked and the actual nominal stroke width in points. Band, stroke
+        /// and pitch multipliers scale that width; the minimum pen width is absolute points.
+        /// Null/default or unrepresentable scaled profiles retain native geometry. The band
+        /// governs measurement, clipping and competition with a single border. Native grouping,
+        /// slope, minimum 0.4-point slot spacing and tiny-remnant trimming are retained.
+        /// Other styles, paragraph borders and profile selectors are independent. Return stable
+        /// results during preparation/painting; reapply this renderer policy after clone/DDL loading.
+        /// </remarks>
+        public Func<BorderStyle, double, HatchBorderProfile?>? TableHatchBorderProfile { get; set; }
+
         /// <summary>
         /// Optionally supplies a cell's paint and content rectangles after table
         /// layout. Null preserves the renderer's normal placement.

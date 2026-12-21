@@ -17,7 +17,8 @@ namespace MigraDoc.Rendering
         internal BordersRenderer(Borders borders, XGraphics gfx,
             Func<BorderStyle, double, BorderRailProfile?>? railProfile = null,
             Func<BorderStyle, double, BorderRailProfile?>? threeDimensionalRailProfile = null,
-            Func<BorderStyle, double, WaveBorderProfile?>? waveProfile = null)
+            Func<BorderStyle, double, WaveBorderProfile?>? waveProfile = null,
+            Func<BorderStyle, double, HatchBorderProfile?>? hatchProfile = null)
         {
             Debug.Assert(borders.Document != null);
             _gfx = gfx;
@@ -25,11 +26,13 @@ namespace MigraDoc.Rendering
             _railProfile = railProfile;
             _threeDimensionalRailProfile = threeDimensionalRailProfile;
             _waveProfile = waveProfile;
+            _hatchProfile = hatchProfile;
         }
 
         readonly Func<BorderStyle, double, BorderRailProfile?>? _railProfile;
         readonly Func<BorderStyle, double, BorderRailProfile?>? _threeDimensionalRailProfile;
         readonly Func<BorderStyle, double, WaveBorderProfile?>? _waveProfile;
+        readonly Func<BorderStyle, double, HatchBorderProfile?>? _hatchProfile;
 
         Border? GetBorder(BorderType type)
             => _borders.GetBorder(type);
@@ -78,7 +81,7 @@ namespace MigraDoc.Rendering
             var width = GetStrokeWidth(type);
             var style = GetStyle(type);
             return width * BorderStyleDescriptor.ResolveTableBandMultiplier(style, width.Point,
-                _railProfile, _threeDimensionalRailProfile, _waveProfile);
+                _railProfile, _threeDimensionalRailProfile, _waveProfile, _hatchProfile);
         }
 
         (double[] Widths, double Gap)? CompoundRails(BorderStyle style, double strokeWidth)
@@ -384,15 +387,18 @@ namespace MigraDoc.Rendering
         {
             if (length.Point <= 0 || source.Width <= 0)
                 return;
+            var profile = HatchBorderProfile.Resolve(BorderStyle.DashDotStroked, source.Width, _hatchProfile);
+            var bandWidth = source.Width * profile.BandMultiplier;
             // A diagonal pen extends beyond its endpoints. Keep its ink in the
             // band that table layout reserved, including for very thin edges.
             var state = _gfx.Save();
             _gfx.IntersectClip(vertical
-                ? new XRect(left.Point, top.Point, source.Width, length.Point)
-                : new XRect(left.Point, top.Point, length.Point, source.Width));
-            var railPen = new XPen(source.Color, Math.Max(0.35, source.Width * 0.35));
-            var cross = source.Width;
-            var slot = Math.Max(0.4, source.Width * 3.84 / 8);
+                ? new XRect(left.Point, top.Point, bandWidth, length.Point)
+                : new XRect(left.Point, top.Point, length.Point, bandWidth));
+            var railPen = new XPen(source.Color,
+                Math.Max(profile.MinimumStrokeWidthPoints, source.Width * profile.StrokeWidthMultiplier));
+            var cross = bandWidth;
+            var slot = Math.Max(0.4, source.Width * profile.PitchMultiplier / 8);
             // Eight slots: five adjacent strokes, a gap, an isolated stroke,
             // then a gap before the next group.
             for (var group = 0.0; group < length.Point; group += slot * 8)
